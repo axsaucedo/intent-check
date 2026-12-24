@@ -1,0 +1,579 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What intents --json prints",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "claims"
+      ],
+      "properties": {
+        "command": {
+          "const": "report"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "claims": {
+          "type": "object",
+          "description": "For each kind of claim, how many tests make it and for how many a script found something behind it.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tests",
+              "backed"
+            ],
+            "properties": {
+              "tests": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "backed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "mistakes"
+      ],
+      "properties": {
+        "command": {
+          "const": "check"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "mistakes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mistake"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "intents"
+      ],
+      "properties": {
+        "command": {
+          "const": "list"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "intents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/intent"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "tests"
+      ],
+      "properties": {
+        "command": {
+          "const": "tests"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/test"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "commits"
+      ],
+      "properties": {
+        "command": {
+          "const": "commits"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/commit"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "candidates"
+      ],
+      "properties": {
+        "command": {
+          "const": "finding"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          },
+          "maxItems": 5
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "intent"
+      ],
+      "properties": {
+        "command": {
+          "const": "add"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "intent": {
+          "$ref": "#/$defs/intent"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "intents"
+      ],
+      "properties": {
+        "command": {
+          "const": "looked"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "intents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/intent"
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "runs",
+        "unproved"
+      ],
+      "properties": {
+        "command": {
+          "const": "prove"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/run"
+          }
+        },
+        "unproved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Asked for, but without a test."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "page",
+        "added"
+      ],
+      "properties": {
+        "command": {
+          "const": "load"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "page": {
+          "type": "string"
+        },
+        "added": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "command",
+        "summary",
+        "page"
+      ],
+      "properties": {
+        "command": {
+          "const": "print"
+        },
+        "summary": {
+          "$ref": "#/$defs/summary"
+        },
+        "page": {
+          "type": "string",
+          "description": "The text of the page."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intents",
+        "outside",
+        "own",
+        "nothing"
+      ],
+      "properties": {
+        "intents": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outside": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "own": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nothing": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "line",
+        "section",
+        "what",
+        "how",
+        "proof",
+        "tests",
+        "claimed",
+        "proved_by",
+        "looked",
+        "passed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "section": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "how": {
+          "type": "string"
+        },
+        "proof": {
+          "type": "string"
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "claimed": {
+          "enum": [
+            "outside",
+            "own",
+            "nothing"
+          ]
+        },
+        "proved_by": {
+          "enum": [
+            "outside",
+            "own",
+            "nothing"
+          ]
+        },
+        "looked": {
+          "enum": [
+            "never",
+            "current",
+            "changed"
+          ]
+        },
+        "passed": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When the test that passed longest ago last passed, in ISO 8601 and UTC. Null if one of its tests never passed or it has none."
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path",
+        "ref",
+        "claims",
+        "backed",
+        "why",
+        "verdict",
+        "intents",
+        "passed"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The text after ref:, or null."
+        },
+        "claims": {
+          "enum": [
+            "program",
+            "recording",
+            "spec",
+            "owner",
+            "own",
+            "none",
+            "unclear"
+          ]
+        },
+        "backed": {
+          "type": "boolean",
+          "description": "A script found something behind the claim. True for own, false for none and unclear."
+        },
+        "why": {
+          "type": "string",
+          "description": "What was found, or what is missing."
+        },
+        "verdict": {
+          "enum": [
+            "outside",
+            "own"
+          ]
+        },
+        "intents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "passed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "mistake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "line",
+        "kind",
+        "message"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "enum": [
+            "double-id",
+            "bad-id",
+            "missing-field",
+            "unknown-test",
+            "bad-row",
+            "double-test"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "commit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha",
+        "subject",
+        "named",
+        "unknown",
+        "linked",
+        "added_with_code"
+      ],
+      "properties": {
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "named": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "linked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "added_with_code": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "what",
+        "score",
+        "words"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "score": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "test",
+        "passed",
+        "exit",
+        "seconds"
+      ],
+      "properties": {
+        "test": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "exit": {
+          "type": "integer"
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
