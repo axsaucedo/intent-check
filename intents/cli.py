@@ -8,8 +8,10 @@ import signal
 import subprocess
 import sys
 import time
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from fractions import Fraction
 from pathlib import Path
 
 from . import page as pages
@@ -18,7 +20,9 @@ from .git import history
 from .page import Problem
 from .tests import KINDS, named_tests, read_tests
 
-NOT_BUILT = ("commits", "finding")
+NOT_BUILT = ("commits",)
+# Words too common to say what a finding is about.
+COMMON = set("that this with from your have what when which where then them they into once after before without nothing".split())
 
 
 @dataclass
@@ -188,6 +192,24 @@ def prove(project, args):
         *(f"{name}: no test" for name in unproved)]
 
 
+def finding(project, args):
+    def words(text):
+        return set(re.findall(r"[^\W\d_]{4,}", text.lower())) - COMMON
+
+    of_intents = [words(f"{i.what} {i.how}") for i in project.intents]
+    count = Counter(word for found in of_intents for word in found)
+    wanted, candidates = words(args.text), []
+    for intent, found in zip(project.intents, of_intents, strict=True):
+        shared = sorted(wanted & found)
+        if len(shared) >= 2:
+            # As fractions, or two equal scores could differ in the last digit and leave the order of the page.
+            score = sum(Fraction(1, count[word]) for word in shared)
+            candidates.append({"id": intent.id, "what": intent.what, "score": score, "words": shared})
+    best = sorted(candidates, key=lambda candidate: -candidate["score"])[:5]
+    best = [{**candidate, "score": float(candidate["score"])} for candidate in best]
+    return {"candidates": best}, [f"{b['id']}: {b['what']}\n    score {b['score']:.2f}: {' '.join(b['words'])}" for b in best] or ["none"]
+
+
 def add(project, args):
     what, how, proof = (value.strip(" \t") for value in (args.what, args.how, args.proof))
     if not (what and how and proof) or any(c in what + how + proof for c in "\r\n"):
@@ -218,6 +240,7 @@ def print_page(project, args):
 
 COMMANDS = {
     None: report, "check": check, "list": list_intents, "tests": list_tests, "looked": looked, "prove": prove,
+    "finding": finding,
     "add": add, "load": load, "print": print_page,
 }
 
@@ -252,6 +275,7 @@ def read_arguments():
         sub.add_argument(f"--{name}", required=True, metavar="TEXT", help=text)
     sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
     command("load", "give an id to each row of a page without them", "source")
+    command("finding", "suggest intents a finding may belong to", "text")
     command("looked", "note that somebody looked at the proof of these intents as their text is now", "id", nargs="+")
     command("prove", "run the tests of these intents and keep when each last passed", "id", nargs="*", all="of all intents")
     command("print", "print the page", plain="leave out the ids")
