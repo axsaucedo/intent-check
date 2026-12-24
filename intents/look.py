@@ -19,15 +19,15 @@ PASSED, FAILED, RUNNING, CHANGED = (41, 201, 121), (255, 92, 92), (79, 163, 255)
 COLOURS = {
     "id": NEON, "heading": NEON, "tile": NEON, "code": BLUE, "text": TEXT, "dim": DIM, "line": LINE,
     "outside": NEON, "own": PINK, "nothing": DIM, "number": TEXT,
-    "passed": PASSED, "current": PASSED, "failed": FAILED, "mistake": FAILED, "running": RUNNING, "changed": CHANGED, "never": DIM,
+    "passed": PASSED, "current": PASSED, "failed": FAILED, "running": RUNNING, "changed": CHANGED, "never": DIM,
 }
 BOLD = ("id", "heading", "tile")
-MARKS = {"passed": "●", "current": "●", "failed": "✕", "mistake": "✕", "changed": "▲", "never": "○"}
+MARKS = {"passed": "●", "current": "●", "failed": "✕", "changed": "▲", "never": "○"}
 TURNING = "◐◓◑◒"
 # Code whose marks can go. Where it touches other text the marks stay, or only a colour would say where it ends.
 CODE = re.compile(r"(?<![^\s(])(`+)(?!`)(.+?)(?<!`)\1(?=[,.;:)]*(?:\s|$))")
 MOVE = 0.2  # seconds
-CLEAR, BACK = "\r\x1b[0m\x1b[K", "\x1b[0m\x1b[?7h\x1b[?25h"
+CLEAR, BACK = "\r\x1b[0m\x1b[K", "\x1b[0m\x1b[?25h"
 
 
 @dataclass
@@ -89,8 +89,8 @@ def neon_pieces(pieces):
             continue
         if kind in MARKS:
             chars += [(MARKS[kind], kind), (" ", "glue")]
-        # Numbers and kinds of mistakes stand below each other, so they are as wide as the widest.
-        text, at = text.rjust(3) if kind == "number" else text.ljust(13) if kind == "mistake" else text, 0
+        # Numbers stand below each other.
+        text, at = text.rjust(3) if kind == "number" else text, 0
         for code in CODE.finditer(text) if kind in ("text", "dim") else ():
             chars += [(char, kind) for char in text[at:code.start()]] + [(char, "code") for char in code[2]]
             at = code.end()
@@ -113,7 +113,7 @@ def window():
 
 def row(left, right, x, stop, columns):
     """An id or a label at x, and what is said about it from the column stop on."""
-    out = [(" " * x, "")] + wrap(left, x, x, columns)
+    out = [(" " * x, "")] + wrap(left, x, x + 2, columns)
     if right:
         after = x + cells(left)
         start = stop if after < stop or after + 3 > columns else after + 2
