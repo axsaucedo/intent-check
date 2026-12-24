@@ -5,3 +5,4 @@
 - 2026-12-24. A test under `prove` can leave its own colour on and the cursor hidden. That is part of the check, since the tests print to the same terminal.
 - 2026-12-24. Text that wraps at a dash cuts ids and names such as `kill-server`. Python's `textwrap` does that unless `break_on_hyphens=False`. The real page shows it, the small one does not.
 - 2026-12-24. `COLUMNS` in the caller's shell overrides the size of the window in Python's `shutil.get_terminal_size`. The checks take it out before they start the tool.
+- 2026-12-24. The commit of c19 says that twenty wrong stand-ins fail. It is 19. The twentieth did not reset the colour a test leaves on, and passed because the bar it draws next resets it, so the screen in the end was right.
