@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import page as pages
+from .git import history
 from .page import Problem
 from .tests import KINDS, named_tests, read_config, read_tests, read_text
 
@@ -135,7 +136,7 @@ def add(config, args):
     if not (what and how and proof):
         raise Problem("the text, the how and the proof cannot be empty")
     text = read_text(config.root / config.page)
-    highest = pages.highest_ids([text, *pages.history(config.root, config.page)])
+    highest = pages.highest_ids([text, *history(config.root, config.page)])
     text, line = pages.with_intent(text, args.section, what, how, proof, highest)
     project = write(config, text)
     intent = next(i for i in project.intents if i.line == line)
@@ -147,7 +148,7 @@ def load(config, args):
     if target.exists() and not (Path(args.source).exists() and target.samefile(args.source)):
         raise Problem(f"{config.page} exists and is not overwritten")
     text = read_text(args.source)
-    highest = pages.highest_ids([text, *pages.history(config.root, config.page)])
+    highest = pages.highest_ids([text, *history(config.root, config.page)])
     text, added = pages.with_ids(text, args.source, highest)
     if not added:
         raise Problem(f"{args.source} has no table without ids that ends in How and Proof")

@@ -1,6 +1,5 @@
 """The page: tables of intents in Markdown. Reading finds the rows, writing changes single lines and no others."""
 import re
-import subprocess
 from dataclasses import dataclass
 
 ID = re.compile(r"([a-z]+)-([1-9][0-9]*)")
@@ -156,37 +155,13 @@ def next_id(word, highest):
     return f"{word}-{highest[word]}"
 
 
+def ids(text):
+    return [row.cells[0] for table in parse(text) if table.has_ids for row in table.rows]
+
+
 def highest_ids(texts):
     highest = {}
-    for text in texts:
-        for table in parse(text):
-            for row in table.rows if table.has_ids else ():
-                if match := ID.fullmatch(row.cells[0]):
-                    highest[match[1]] = max(highest.get(match[1], 0), int(match[2]))
+    for match in (ID.fullmatch(name) for text in texts for name in ids(text)):
+        if match:
+            highest[match[1]] = max(highest.get(match[1], 0), int(match[2]))
     return highest
-
-
-def history(root, page):
-    """Every version of the page git knows of, so that the number of a deleted intent is never given again."""
-    def git(*args, **more):
-        return subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", *args], capture_output=True, **more)
-
-    try:
-        # -m and --full-history also show what a merge or a merged branch had and dropped.
-        log = git("log", "--follow", "-m", "--full-history", "--no-show-signature", "--format=%x00%H", "--name-only", "--", page)
-    except FileNotFoundError:
-        return []
-    if log.returncode:
-        return []  # no repository, or no commit in it yet
-    versions = set()
-    for commit in log.stdout.split(b"\0")[1:]:
-        sha, *paths = commit.split(b"\n")
-        versions |= {sha + b":" + path for path in paths if path}
-    blobs, texts = git("cat-file", "--batch", input=b"\n".join(sorted(versions)) + b"\n").stdout, {}
-    while blobs:
-        head, _, blobs = blobs.partition(b"\n")
-        if not head.endswith(b" missing"):
-            size = int(head.split()[-1])
-            texts[head] = blobs[:size].decode("utf-8", "replace")
-            blobs = blobs[size + 1:]
-    return texts.values()
