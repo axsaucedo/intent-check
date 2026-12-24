@@ -1,8 +1,6 @@
 # Spike 1: OpenFastTrace
 
-Run on 24 December 2026. Question: is OpenFastTrace (OFT) right in the cases where we want to use it as a reference?
-
-**Answer: yes for links between intents and tests, if the converter sends clean ids. No for bad files and for changed text.**
+Run on 24 December 2026. Question: is OpenFastTrace (OFT) right in the cases where we want to use it as a reference? **Answer: yes for links between intents and tests, if the converter sends clean ids. No for bad files and for changed text.**
 
 ## What ran
 
@@ -20,7 +18,7 @@ Run on 24 December 2026. Question: is OpenFastTrace (OFT) right in the cases whe
 | A test that covers another revision is `outdated` or `predated`, and also `orphaned` for the revision it names | `outdated`, `outdated-and-good`, `predated` | The guide does not mention it. It can be defended, since the revision is part of the id. |
 | Two intents with one id are also reported as lacking a test, though a test names that id | `duplicate` | The guide does not say. The test gets `ambiguous`. |
 
-The five other cases show where OFT is quiet or surprising. All five matter to a converter:
+The five other cases show where OFT is quiet or surprising:
 
 | Case | What OFT does |
 |---|---|
@@ -30,10 +28,7 @@ The five other cases show where OFT is quiet or surprising. All five matter to a
 | `id-in-text`: an id in backticks alone on a line of the text | Starts a new item there. The first intent loses its `Needs` line. |
 | `heading-in-text`: a Markdown heading in the text | Ends the item there, with the same loss. |
 
-Also seen, outside `run.py`:
-
-- An input path that does not exist gives a warning, `ok - 0 total` and exit 0. A `.txt` file is ignored, with the same result and no warning.
-- The built-in help lists the colour scheme `black-and-white`. OFT rejects it. `black_and_white`, as in the guide, works.
+Also seen, outside `run.py`: an input path that does not exist gives a warning, `ok - 0 total` and exit 0. A `.txt` file is ignored, with the same result and no warning. The built-in help lists the colour scheme `black-and-white`. OFT rejects it. `black_and_white`, as in the guide, works.
 
 ## Which features it answers
 
@@ -47,7 +42,7 @@ Also seen, outside `run.py`:
 
 ## Smallest input
 
-Two Markdown files in one folder. The names `intent` and `test` are ours; OFT takes any ASCII letters.
+One item for the intent, one for the test. We put them in two Markdown files in one folder. The names `intent` and `test` are ours; OFT takes any ASCII letters.
 
 ```markdown
 ### Add
@@ -56,9 +51,7 @@ Two Markdown files in one folder. The names `intent` and `test` are ours; OFT ta
 You can add an intent.
 
 Needs: test
-```
 
-```markdown
 ### a01
 `test~a01~1`
 
@@ -75,13 +68,11 @@ Covers:
 
 ## What a converter must watch for
 
-- Give OFT made-up safe names and map them back. Names start with a letter, then letters, digits, `_`, `-` and `.`. Case matters. A space drops the item silently.
+- Give OFT made-up safe names and map them back. Names start with a letter, then letters, digits, `_`, `-` and `.`. Case matters. A test that names one intent twice gives two `covers` lines. A space drops the item silently.
 - Check that the number of items in the report equals the number sent. This catches dropped intents. Count links too, for dropped references.
 - Leave the intent's text out, or replace it with a fixed sentence. OFT does not judge it, and it can break the item.
 - Always write `Needs: test`. Without it an intent with no test is `ok`, and one with a test is `unwanted`.
-- Keep every revision at 1. Then the extra `orphaned` of the first table cannot appear.
-- Put the "lacks a test" that comes with a double id on the list of differences by design.
-- A test that names one intent twice gives two `covers` lines.
+- Keep every revision at 1, so the extra `orphaned` cannot appear. Put the "lacks a test" that comes with a double id on the list of differences by design.
 
 ## Not checked
 
