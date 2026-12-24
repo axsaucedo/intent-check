@@ -184,11 +184,12 @@ def commits(project, args):
     names = project.names | {path: test_name(path) for paths, *_ in changes for path in paths if is_test(path, config.tests)}
     proofs = [(i.id, set(named_tests(i.proof, set(names.values()), names, config.tests)[0])) for i in project.intents]
     blobs = [blob for paths, *pair in changes if paths[-1] == config.page for blob in pair]
-    ids = {blob: set(pages.ids(text)) for blob, text in zip(blobs, read_blobs(config.root, blobs), strict=True)}
+    ids = {blob: dict.fromkeys(pages.ids(text)) for blob, text in zip(blobs, read_blobs(config.root, blobs), strict=True)}
     known, shown, lines = dict.fromkeys(i.id for i in project.intents), [], []
     for commit in found:
         asked = dict.fromkeys(re.findall(r"[^,\s]+", " ".join(re.findall(r"^Intent:(.*)", commit["message"], re.M))))
-        added = {name for paths, old, new in commit["changes"] if paths[-1] == config.page for name in ids[new] - ids[old]}
+        # Also when the row is not in the page now: seen from main, the rows of a topic branch are what one asks about.
+        added = [name for paths, old, new in commit["changes"] if paths[-1] == config.page for name in ids[new] if name not in ids[old]]
         # The old name of the page is no code either.
         files = {path for paths, *_ in commit["changes"] if paths[-1] != config.page for path in paths}
         code = files - set(names) - {STATE, "intents.toml"}
@@ -196,7 +197,7 @@ def commits(project, args):
         intents = {
             "named": [name for name in asked if name in known], "unknown": [name for name in asked if name not in known],
             "linked": list(dict.fromkeys(name for name, proof in proofs if proof & tests)),
-            "added_with_code": [name for name in known if code and name in added]}
+            "added_with_code": added if code else []}
         if args.none and (intents["named"] or intents["linked"]):
             continue
         shown.append({"sha": commit["sha"], "subject": commit["subject"], **intents})
