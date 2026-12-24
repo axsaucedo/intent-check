@@ -41,11 +41,8 @@ def read_config():
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise Problem(f"intents.toml: {key} is missing or not a text")
     programs = data.get("programs", {})
-    if not isinstance(programs, dict):
-        raise Problem("intents.toml: programs is not a table")
-    for name, marker in programs.items():
-        if not isinstance(marker, str) or not marker.strip():
-            raise Problem(f"intents.toml: the marker of the program {name} is empty or not a text")
+    if not isinstance(programs, dict) or not all(isinstance(marker, str) and marker.strip() for marker in programs.values()):
+        raise Problem("intents.toml: each name in [programs] needs a text that is not empty")
     page, tests = (os.path.relpath(root / data[key], root) for key in ("page", "tests"))
     return Config(root, page, tests, data.get("run", ""), programs, read_state(root))
 
@@ -58,13 +55,18 @@ def read_state(root):
         state = json.loads(read_text(root / STATE))
     except ValueError as error:
         raise Problem(f"{STATE}: {error}") from None
-    good = isinstance(state, dict) and set(state) == {"intents", "tests"} and all(isinstance(part, dict) for part in state.values())
-    if not good or not all(isinstance(value, str) for part in state.values() for value in part.values()):
+    parts = state.values() if isinstance(state, dict) and set(state) == {"intents", "tests"} else [None]
+    if not all(isinstance(part, dict) and all(isinstance(value, str) for value in part.values()) for part in parts):
         raise Problem(f"{STATE} does not hold what this tool writes")
     return state
 
 
-def write_state(root, state):
-    new = root / f"{STATE}.new"
-    new.write_text(json.dumps(state, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    new.replace(root / STATE)
+def keep(config, part, news, known):
+    """Write the state with the news and without what is not known any more."""
+    # Read again, since a proof can take long and somebody may have noted something meanwhile.
+    state = read_state(config.root)
+    state[part].update(news)
+    config.state = {part: {k: v for k, v in kept.items() if k in known[part]} for part, kept in state.items()}
+    new = config.root / f"{STATE}.new"
+    new.write_text(json.dumps(config.state, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    new.replace(config.root / STATE)

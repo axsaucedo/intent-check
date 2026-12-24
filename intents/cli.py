@@ -12,10 +12,11 @@ from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 
 from . import page as pages
-from .config import STATE, read_config, read_state, read_text, write_state
+from .config import STATE, keep, read_config, read_text
 from .git import history, read_blobs, read_commits
 from .page import Problem
 from .tests import KINDS, is_test, named_tests, read_tests, test_name
@@ -64,16 +65,13 @@ class Project:
         self.mistakes.append({"path": path, "line": line, "kind": kind, "message": message})
 
     def read_row(self, table, row):
-        def wrong(kind, message):
-            self.mistake(self.config.page, row.line, kind, message)
-
+        wrong = partial(self.mistake, self.config.page, row.line)
         if len(row.cells) != 4:
             return wrong("bad-row", f"{len(row.cells)} cells and not 4")
         if not pages.prints_back(row):
             wrong("bad-row", "would not print back as it was: one space round each cell, a pipe at both ends")
         name, what, how, proof = row.cells
-        first = next((i for i in self.intents if name and i.id == name), None)
-        if first:
+        if first := next((i for i in self.intents if name and i.id == name), None):
             wrong("double-id", f"{name} is also at line {first.line}")
         if not pages.ID.fullmatch(name):
             wrong("bad-id", f"{name} is not a word and a number like tabs-4" if name else "no id")
@@ -83,13 +81,12 @@ class Project:
         tests, unknown = named_tests(proof, self.tests, self.names, self.config.tests)
         for test in unknown:
             wrong("unknown-test", f"there is no test {test}")
-        for test in tests:
-            if name not in self.tests[test].intents:
-                self.tests[test].intents.append(name)
-        verdicts = {self.tests[test].verdict for test in tests}
-        proved_by = "outside" if "outside" in verdicts else "own" if tests else "nothing"
-        times = [self.tests[test].passed for test in tests]
-        passed = min(times) if times and all(times) else None
+        named = [self.tests[test] for test in tests]
+        for test in named:
+            if name not in test.intents:
+                test.intents.append(name)
+        proved_by = "outside" if any(test.verdict == "outside" for test in named) else "own" if named else "nothing"
+        passed = min(test.passed for test in named) if named and all(test.passed for test in named) else None
         intent = Intent(name, row.line, table.section, what, how, proof, tests, proved_by, "never", passed)
         if seen := self.config.state["intents"].get(name):
             intent.looked = "current" if seen == intent.fingerprint() else "changed"
@@ -100,27 +97,16 @@ class Project:
         self.read(text)
 
     def keep(self, part, news):
-        # Read again, since a proof can take long and somebody may have noted something meanwhile.
-        state = read_state(self.config.root)
-        state[part].update(news)
-        known = {"intents": {i.id for i in self.intents}, "tests": self.tests}
-        self.config.state = {part: {k: v for k, v in kept.items() if k in known[part]} for part, kept in state.items()}
-        write_state(self.config.root, self.config.state)
+        keep(self.config, part, news, {"intents": {i.id for i in self.intents}, "tests": self.tests})
 
     def new_ids(self, text):
         """The highest number of every word, to count on from."""
         return pages.highest_ids([text, *history(self.config.root, self.config.page)])
 
-    def summary(self):
-        count = {kind: sum(i.proved_by == kind for i in self.intents) for kind in ("outside", "own", "nothing")}
-        return {"intents": len(self.intents), **count}
-
 
 def report(project, args):
-    claims = {kind: {"tests": 0, "backed": 0} for kind in KINDS}
-    for test in project.tests.values():
-        claims[test.claims]["tests"] += 1
-        claims[test.claims]["backed"] += test.backed
+    backed = {kind: [test.backed for test in project.tests.values() if test.claims == kind] for kind in KINDS}
+    claims = {kind: {"tests": len(of_kind), "backed": sum(of_kind)} for kind, of_kind in backed.items()}
     lines = [f"{len(project.tests)} tests by their claim:"]
     lines += [f"  {kind}: {n['tests']}, with something behind it: {n['backed']}" for kind, n in claims.items() if n["tests"]]
     return {"claims": claims}, lines
@@ -193,35 +179,30 @@ def prove(project, args):
 
 def commits(project, args):
     config, found = project.config, read_commits(project.config.root, args.rev)
+    changes = [change for commit in found for change in commit["changes"]]
     # The page may still name a test that is gone, so the tests these commits changed are looked up too.
-    changed = {path for commit in found for paths, _, _ in commit.changes for path in paths}
-    names = project.names | {path: test_name(path) for path in changed if is_test(path, config.tests)}
+    names = project.names | {path: test_name(path) for paths, *_ in changes for path in paths if is_test(path, config.tests)}
     proofs = [(i.id, set(named_tests(i.proof, set(names.values()), names, config.tests)[0])) for i in project.intents]
-    page_blobs = [blob for commit in found for paths, *blobs in commit.changes if paths[-1] == config.page for blob in blobs]
-    versions = dict(zip(page_blobs, read_blobs(config.root, page_blobs), strict=True))
-    known = dict.fromkeys(i.id for i in project.intents)
-    shown = []
+    blobs = [blob for paths, *pair in changes if paths[-1] == config.page for blob in pair]
+    ids = {blob: set(pages.ids(text)) for blob, text in zip(blobs, read_blobs(config.root, blobs), strict=True)}
+    known, shown, lines = dict.fromkeys(i.id for i in project.intents), [], []
     for commit in found:
-        lines = re.findall(r"^Intent:(.*)", commit.message, re.M)
-        asked = list(dict.fromkeys(name for line in lines for name in re.split(r"[,\s]+", line) if name))
-        tests, added, code = set(), set(), False
-        for paths, old, new in commit.changes:
-            if paths[-1] == config.page:
-                added = set(pages.ids(versions[new])) - set(pages.ids(versions[old]))
-                continue
-            tests |= {names[path] for path in paths if path in names}
-            code = code or any(path not in names and path not in (STATE, "intents.toml") for path in paths)
-        shown.append({
-            "sha": commit.sha, "subject": commit.subject,
+        asked = dict.fromkeys(re.findall(r"[^,\s]+", " ".join(re.findall(r"^Intent:(.*)", commit["message"], re.M))))
+        added = {name for paths, old, new in commit["changes"] if paths[-1] == config.page for name in ids[new] - ids[old]}
+        # The old name of the page is no code either.
+        files = {path for paths, *_ in commit["changes"] if paths[-1] != config.page for path in paths}
+        code = files - set(names) - {STATE, "intents.toml"}
+        tests = {names[path] for path in files if path in names}
+        intents = {
             "named": [name for name in asked if name in known], "unknown": [name for name in asked if name not in known],
             "linked": list(dict.fromkeys(name for name, proof in proofs if proof & tests)),
-            "added_with_code": [name for name in known if code and name in added]})
-    if args.none:
-        shown = [commit for commit in shown if not commit["named"] and not commit["linked"]]
-    titles = {"named": "named", "unknown": "named but not in the page", "linked": "by its tests", "added_with_code": "added with its code"}
-    return {"commits": shown}, [
-        "\n    ".join([f"{commit['sha']} {commit['subject']}",
-                       *(f"{title}: {' '.join(commit[key])}" for key, title in titles.items() if commit[key])]) for commit in shown]
+            "added_with_code": [name for name in known if code and name in added]}
+        if args.none and (intents["named"] or intents["linked"]):
+            continue
+        shown.append({"sha": commit["sha"], "subject": commit["subject"], **intents})
+        lines.append(f"{commit['sha']} {commit['subject']}")
+        lines += [f"    {how.replace('_', ' ')}: {' '.join(some)}" for how, some in intents.items() if some]
+    return {"commits": shown}, lines
 
 
 def finding(project, args):
@@ -230,16 +211,14 @@ def finding(project, args):
 
     of_intents = [words(f"{i.what} {i.how}") for i in project.intents]
     count = Counter(word for found in of_intents for word in found)
-    wanted, candidates = words(args.text), []
+    wanted, best = words(args.text), []
     for intent, found in zip(project.intents, of_intents, strict=True):
-        shared = sorted(wanted & found)
-        if len(shared) >= 2:
+        if len(shared := sorted(wanted & found)) >= 2:
             # As fractions, or two equal scores could differ in the last digit and leave the order of the page.
-            score = sum(Fraction(1, count[word]) for word in shared)
-            candidates.append({"id": intent.id, "what": intent.what, "score": score, "words": shared})
-    best = sorted(candidates, key=lambda candidate: -candidate["score"])[:5]
-    best = [{**candidate, "score": float(candidate["score"])} for candidate in best]
-    return {"candidates": best}, [f"{b['id']}: {b['what']}\n    score {b['score']:.2f}: {' '.join(b['words'])}" for b in best] or ["none"]
+            best.append((sum(Fraction(1, count[word]) for word in shared), intent, shared))
+    best = sorted(best, key=lambda candidate: -candidate[0])[:5]
+    return {"candidates": [{"id": i.id, "what": i.what, "score": float(score), "words": shared} for score, i, shared in best]}, [
+        f"{i.id}: {i.what}\n    score {float(score):.2f}: {' '.join(shared)}" for score, i, shared in best] or ["none"]
 
 
 def add(project, args):
@@ -266,8 +245,7 @@ def load(project, args):
 
 
 def print_page(project, args):
-    text = pages.without_ids(project.text) if args.plain else project.text
-    return {"page": text}, text
+    return {"page": pages.without_ids(project.text) if args.plain else project.text}, []
 
 
 COMMANDS = {
@@ -324,16 +302,15 @@ def run():
     # load is the one command for which there is no page yet.
     project = Project(config, "" if args.command == "load" else read_text(config.root / config.page))
     data, lines = COMMANDS[args.command](project, args)
-    summary = project.summary()
+    proved_by = Counter(intent.proved_by for intent in project.intents)
+    summary = {"intents": len(project.intents), **{kind: proved_by[kind] for kind in ("outside", "own", "nothing")}}
     if args.json:
         print(json.dumps({"command": args.command or "report", "summary": summary, **data}, ensure_ascii=False, indent=1))
     elif args.command == "print":
-        sys.stdout.write(lines)
+        sys.stdout.write(data["page"])
     else:
         print("{intents} intents: {outside} proved by something outside, {own} only by the agent's own answers, {nothing} by nothing"
-              .format(**summary))
-        for line in lines:
-            print(line)
+              .format(**summary), *lines, sep="\n")
     return int(bool(data.get("mistakes") or data.get("unproved") or any(not run["passed"] for run in data.get("runs", ()))))
 
 
