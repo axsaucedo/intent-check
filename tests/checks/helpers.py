@@ -1,6 +1,7 @@
 # What every check shares: a throwaway project, the real program run from outside, and a list of what differs.
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -73,6 +74,20 @@ def same(what, got, want):
                      for a, b in ((got, want), (want, got)))
         got, want = sorted(got, key=str)[:8], sorted(want, key=str)[:8]
     differences.append(f"{what}: got {got!r}, wanted {want!r}"[:1500])
+
+
+# The first line of every answer for a person has these three numbers, in this order. Its words are free.
+def counts_first(what, done, outside, own, nothing):
+    first = done.stdout.split("\n")[0]
+    numbers = iter(re.findall(r"\d+", first))
+    found = all(str(n) in numbers for n in (outside, own, nothing))
+    same(f"{what}: the first line {first!r} counts {outside}, {own}, {nothing}", found, True)
+
+
+# Exit 2, one line on stderr that says why, and nothing on stdout that could be taken for an answer.
+def refused(what, done):
+    same(f"{what}: exit, lines on stderr, stdout", (done.returncode, len(done.stderr.strip().split("\n")), done.stdout), (2, 1, ""))
+    same(f"{what}: says why", bool(done.stderr.strip()) and "Traceback" not in done.stderr, True)
 
 
 def stop(why):
