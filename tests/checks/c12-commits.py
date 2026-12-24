@@ -58,7 +58,7 @@ class History:
         self.ids += 1
         rows.append({"id": f"things-{self.ids}", "what": f"Do thing {self.ids}.", "proof": proof})
 
-    def step(self, branch, side, change):
+    def step(self, branch, side, change, message=None):
         before, tree, rows, n = side.files(), side.tree, side.rows, self.number + 1
         tests = [p for p in tree if re.fullmatch(TESTS + r"[^/]*\.wf", p)]
         test = rng.choice(tests)
@@ -98,10 +98,10 @@ class History:
         elif change == "file that is no test":
             # Both look like the test of a row, so taking one for a test would make a link.
             names = {re.split("[-.]", p.removeprefix(TESTS))[0] for p in tests}
-            looks_like = rng.choice([r["proof"][0] for r in rows if r["proof"][0] in names])
+            looks_like = rng.choice([r["proof"][0] for r in rows if r["proof"][0] in names] or [name])
             tree |= {f"{TESTS}old/{looks_like}-x.wf": f"{n}\n", f"{TESTS}{looks_like}.txt": f"{n}\n"}
         a, b, c = rng.sample([f"things-{i}" for i in range(1, self.ids + 1)], 3)
-        body = rng.choice(MESSAGES).format(a=a, b=b, c=c)
+        body = (rng.choice(MESSAGES) if message is None else message).format(a=a, b=b, c=c)
         self.commit(branch, side, before, f"Step {n}, {change}\n" + (f"\n{body}\n" if body else ""))
 
 
@@ -140,7 +140,12 @@ def history(outside):
     main.tree.pop("intents-state.json")
     # A path is a name too. It names a file that is there now: whom a path belongs to whose file is gone is left open.
     main.rows[0]["proof"] = [next(path for path in main.tree if path.endswith(".wf") and "/old/" not in path)]
+    main.rows[1]["proof"] = [made.test(main.tree)]
     made.commit("main", main, before, "The last one\n")
+    # Chance may leave a fact out or take it back later. These three are there with any seed, and nothing comes after them.
+    made.step("main", main, "file that is no test", "Intent: things-2")
+    made.step("main", main, "code", f"Intent: {main.rows[0]['id']}, gone-9")
+    made.step("main", main, "code", "")
     return made.stream
 
 
@@ -208,7 +213,8 @@ for what, outside in (("at the top", ""), ("in a folder", "app/")):
     seen["none"] = sum(not c["named"] and not c["linked"] for c in told.values())
     merge = next(c for c in told.values() if c["subject"] == "Merge topic")
     print(f"seed {seed}, {what}: {len(told)} commits, with each fact: {dict(seen)}")
-    assert len(seen) == 6 and min(seen.values()) > 0 and merge["added_with_code"], "a fact never came up"
+    never = [k for k in ("named", "unknown", "linked", "added_with_code", "lookalike", "none") if not seen[k]]
+    assert not never and merge["added_with_code"], f"a fact never came up: {never}"
 
     def order(*args, repo=repo):
         return run_git(repo, "log", "--format=%H", *args).split()
