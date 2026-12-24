@@ -6,7 +6,7 @@ import subprocess
 import sys
 from collections import Counter
 
-from helpers import PATIENCE, ROOT, write
+from helpers import ENV, PATIENCE, ROOT, write
 from pages import empty_facts
 
 JAR = ROOT / "tmp" / "refs" / "openfasttrace-4.12.1.jar"
@@ -82,6 +82,35 @@ def run_openfasttrace(rounds, folder):
     return facts
 
 
+# git itself, on a throwaway repository and without the owner's settings.
+def run_git(folder, *args, stdin=None):
+    done = subprocess.run(["git", *args], cwd=folder, env=ENV, input=stdin, capture_output=True, encoding="utf-8", timeout=PATIENCE)
+    assert done.returncode == 0, f"git {args[0]}: exit {done.returncode} {done.stderr[-500:]}"
+    return done.stdout
+
+
+# One shell runs the tests one after the other, without our tool. It says how each ends.
+def run_sh(folder, paths):
+    script = 'for t in "$@"; do n=${t##*/}; sh "$t" "${n%%[-.]*}" >/dev/null 2>&1; echo $?; done'
+    done = subprocess.run(["sh", "-c", script, "sh", *paths], cwd=folder, capture_output=True, encoding="utf-8", timeout=PATIENCE)
+    codes = [int(line) for line in done.stdout.split()]
+    assert len(codes) == len(paths), f"sh: {len(paths)} tests sent and {len(codes)} came back"
+    return dict(zip(paths, codes, strict=True))
+
+
+# All projects go to one Doorstop process. doorstop_batch.py says how a project looks.
+def ask_doorstop(projects, folder):
+    write(folder, {"projects.json": json.dumps(projects)})
+    command = [sys.executable, ROOT / "tests/compare/doorstop_batch.py", folder / "projects.json", folder / "doorstop"]
+    done = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=PATIENCE)
+    assert done.returncode == 0, f"Doorstop: exit {done.returncode} {done.stderr[-800:]}"
+    answers = json.loads(done.stdout)
+    sent = [len(p["up"]) + len(p["down"]) for p in projects]
+    assert [a["items"] for a in answers] == sent, "Doorstop: other items came back than were sent"
+    print(f"Doorstop: {len(projects)} projects, {sum(sent)} items sent, the same number came back")
+    return answers
+
+
 # Each case is two projects, one for each direction, all in one Doorstop process.
 def run_doorstop(rounds, folder):
     projects, about = [], []
@@ -96,13 +125,7 @@ def run_doorstop(rounds, folder):
             named = {n: [number[name] for _, name in row["spans"]] for n, row in rows.items()}
             projects.append({"up": dict.fromkeys(tests, "A fixed sentence."), "down": named})
             about += [(r, rows, tests), (r, tests, rows)]
-    write(folder, {"projects.json": json.dumps(projects)})
-    command = [sys.executable, ROOT / "tests/compare/doorstop_batch.py", folder / "projects.json", folder / "doorstop"]
-    done = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=PATIENCE)
-    assert done.returncode == 0, f"Doorstop: exit {done.returncode} {done.stderr[-800:]}"
-    answers = json.loads(done.stdout)
-    sent = [len(p["up"]) + len(p["down"]) for p in projects]
-    assert [a["items"] for a in answers] == sent, "Doorstop: other items came back than were sent"
+    answers = ask_doorstop(projects, folder)
     known = re.compile(r"(UP|DOWN): (?:UP|DOWN)-(\d+): (no text|no links from child|no links to parent|linked to unknown item).*")
     facts = [empty_facts() for _ in rounds]
     for n, answer in enumerate(answers):
@@ -122,5 +145,4 @@ def run_doorstop(rounds, folder):
             elif says == "linked to unknown item":
                 assert not tests_link, f"Doorstop: a finding nobody planned: {issue}"
                 facts[r]["unknown"][what["line"]] += 1
-    print(f"Doorstop: {len(projects)} projects, {sum(sent)} items sent, the same number came back")
     return facts
