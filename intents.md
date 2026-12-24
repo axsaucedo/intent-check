@@ -33,4 +33,4 @@ What `intents` is supposed to do. The tool checks this page itself: `make run AR
 
 | Id | What you can do, and why | How | Proof |
 |---|---|---|---|
-| look-1 | Read every answer on a terminal in the purple neon look of phactory, and get it plain in a pipe. | any command | `c17`, `c18`, `c19` |
+| look-1 | Read every answer on a terminal in the purple neon look of phactory, and get it plain in a pipe. | any command | `c17`, `c18`, `c19`, `c20` |
