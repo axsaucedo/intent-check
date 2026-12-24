@@ -1,6 +1,6 @@
 # Proposed plan
 
-Status: proposed.
+Status: approved on 24 December 2026, in the owner's place, after a separate review.
 
 The README describes every command and `schema.json` every JSON answer. Both are written before the code and are the contract between the workers. Python 3.11 or later, standard library only. Doorstop, `jsonschema` and OpenFastTrace are for the checks alone.
 
