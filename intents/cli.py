@@ -115,7 +115,7 @@ def report(project, args):
 
 def check(project, args):
     return {"mistakes": project.mistakes}, [
-        Item([(f"{m['path']}:{m['line']}", "text"), (": ", "gap"), (m["kind"], "mistake"), (": ", "gap"), (m["message"], "dim")])
+        Item([(f"{m['path']}:{m['line']}", "failed"), (": ", "line"), (m["kind"], "text"), (": ", "line"), (m["message"], "dim")])
         for m in project.mistakes]
 
 
