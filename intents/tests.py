@@ -27,9 +27,8 @@ class Test:
 def read_tests(config):
     """The tests by name, the name for each path, and the pairs of files with one name."""
     tests, names, doubles = {}, {}, []
-    for path in sorted(glob.glob(config.tests, root_dir=config.root, recursive=True)):
-        if not (config.root / path).is_file():
-            continue
+    found = glob.glob(config.tests, root_dir=config.root, recursive=True)
+    for path in sorted(path for path in found if (config.root / path).is_file()):
         name = names[path] = test_name(path)
         if name in tests:
             doubles.append((path, tests[name].path))
@@ -46,13 +45,11 @@ def test_name(path):
 def is_test(path, pattern):
     """Whether glob would find this path if the file were there. It may be gone since."""
     def fits(parts, patterns):
-        if not patterns:
-            return not parts
-        if patterns[0] == "**" and fits(parts, patterns[1:]):
-            return True
-        if not parts or (parts[0].startswith(".") and not patterns[0].startswith(".")):
-            return False
-        return fits(parts[1:], patterns) if patterns[0] == "**" else fnmatchcase(parts[0], patterns[0]) and fits(parts[1:], patterns[1:])
+        if not parts or not patterns:
+            return not parts and set(patterns) <= {"**"}
+        deep, hidden = patterns[0] == "**", parts[0].startswith(".") and not patterns[0].startswith(".")
+        return (deep and fits(parts, patterns[1:])) or (
+            not hidden and fnmatchcase(parts[0], patterns[0]) and fits(parts[1:], patterns if deep else patterns[1:]))
 
     return fits(path.split("/"), pattern.split("/"))
 
@@ -72,51 +69,38 @@ def weigh(ref, steps, config):
     if ref == "own":
         return "own", True, "the agent's own answer needs nothing"
     kind, rest = (ref.split(None, 1) + ["", ""])[:2]
-    if kind != "program" or not rest:
-        if ref in config.programs:
-            kind, rest = "program", ref
+    if ref in config.programs and not (kind == "program" and rest):
+        kind, rest = "program", ref
     if re.match(r"the owner\b", ref) or (kind == "owner" and rest):
         return "owner", False, "a wish is not an expected answer"
-    if kind == "program" and rest:
-        marker = config.programs.get(rest)
-        if marker is None:
-            return kind, False, f"intents.toml has no program {rest}"
-        if any(marker in step for step in steps):
-            return kind, True, f"a step has {marker}"
-        return kind, False, f"no step has {marker}"
-    if kind == "recording" and rest:
-        if not (config.root / rest).is_file():
-            return kind, False, f"there is no file {rest}"
-        name = os.path.basename(rest)
-        if any(name in step for step in steps):
-            return kind, True, f"a step has {name}"
-        return kind, False, f"no step has {name}"
     if kind == "spec" and rest:
-        if re.search(r"https?://\S+\s+\S", rest):
-            return kind, True, "an address and a section"
-        return kind, False, "an address and a section are needed"
-    return "unclear", False, "not a claim this tool knows"
+        backed = bool(re.search(r"https?://\S+\s+\S", rest))
+        return kind, backed, "an address and a section" if backed else "an address and a section are needed"
+    if kind == "program" and rest:
+        sign, missing = config.programs.get(rest), f"intents.toml has no program {rest}"
+    elif kind == "recording" and rest:
+        sign, missing = os.path.basename(rest) if (config.root / rest).is_file() else None, f"there is no file {rest}"
+    else:
+        return "unclear", False, "not a claim this tool knows"
+    backed = sign is not None and any(sign in step for step in steps)
+    return kind, backed, missing if sign is None else f"{'a' if backed else 'no'} step has {sign}"
 
 
 def named_tests(proof, tests, names, pattern):
     """The tests a proof names, and what looks like a test there but is none."""
     fixed = re.split(r"[*?[]", pattern)[0]
+    known = {name: name for name in tests} | names
     found, unknown = [], []
-
-    def looks(span):
-        return bool(re.fullmatch("[a-z]+[0-9]+[a-z0-9]*", span) or (fixed and span.startswith(fixed)))
-
     for match in NAMED.finditer(proof):
         spans = [span.strip() for span in (match[2], match[4]) if span]
-        ends = [names.get(span, span if span in tests else None) for span in spans]
+        ends = [known[span] for span in spans if span in known]
         # Two code spans with "to" between them are a range as soon as one is, or looks like, a test.
-        if not any(end or looks(span) for end, span in zip(ends, spans, strict=True)):
+        if not ends and not any(re.fullmatch("[a-z]+[0-9]+[a-z0-9]*", s) or (fixed and s.startswith(fixed)) for s in spans):
             continue
-        unknown += [span for end, span in zip(ends, spans, strict=True) if not end]
-        if len(ends) == 2 and all(ends) and ends[0] <= ends[1]:
-            found += sorted(name for name in tests if ends[0] <= name <= ends[1])
-            continue
-        found += [end for end in ends if end]
-        if all(ends) and len(ends) == 2:
+        unknown += [span for span in spans if span not in known]
+        if len(ends) == 2 and ends[0] <= ends[1]:
+            ends = sorted(name for name in tests if ends[0] <= name <= ends[1])
+        elif len(ends) == 2:
             unknown.append(" to ".join(spans))
+        found += ends
     return list(dict.fromkeys(found)), list(dict.fromkeys(unknown))
