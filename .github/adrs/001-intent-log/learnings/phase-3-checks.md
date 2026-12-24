@@ -1,0 +1,7 @@
+# Learnings: the checks of phase 3
+
+- 2026-12-24. ADR-003 gives the curve as `1 - (1 - t)^3`. phactory's own is `1 - (1 - t)^4`, in `ease` of `src/look.rs`. All colours and marks of the ADR are phactory's. No check holds the curve, since pictures are skipped on a busy machine and the ADR has to be settled first.
+- 2026-12-24. The first screen check of a bar that shrinks passed a wrong stand-in, because only its neon part was counted. A mutation has to be seen to fail before a check counts for it.
+- 2026-12-24. A test under `prove` can leave its own colour on and the cursor hidden. That is part of the check, since the tests print to the same terminal.
+- 2026-12-24. Text that wraps at a dash cuts ids and names such as `kill-server`. Python's `textwrap` does that unless `break_on_hyphens=False`. The real page shows it, the small one does not.
+- 2026-12-24. `COLUMNS` in the caller's shell overrides the size of the window in Python's `shutil.get_terminal_size`. The checks take it out before they start the tool.
