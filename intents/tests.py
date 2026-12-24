@@ -2,7 +2,7 @@
 import glob
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 KINDS = ("program", "recording", "spec", "owner", "own", "none", "unclear")
 REF = re.compile(r"\s*(?:(?:#+|//+)\s*)*ref:(.*)")
@@ -19,8 +19,8 @@ class Test:
     backed: bool
     why: str
     verdict: str
-    intents: list = field(default_factory=list)
-    passed: str | None = None
+    intents: list
+    passed: str | None
 
 
 def read_tests(config):
@@ -35,7 +35,7 @@ def read_tests(config):
             doubles.append((path, tests[name].path))
         else:
             text = (config.root / path).read_bytes().decode("utf-8", "replace")
-            tests[name] = Test(name, path, *judge(text.split("\n"), config))
+            tests[name] = Test(name, path, *judge(text.split("\n"), config), [], config.state["tests"].get(name))
     return tests, names, doubles
 
 

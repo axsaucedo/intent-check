@@ -1,5 +1,6 @@
 """The commands. Each gives what --json prints and the lines for a person."""
 import argparse
+import hashlib
 import json
 import signal
 import sys
@@ -7,12 +8,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import page as pages
-from .config import read_config, read_text
+from .config import read_config, read_state, read_text, write_state
 from .git import history
 from .page import Problem
 from .tests import KINDS, named_tests, read_tests
 
-NOT_BUILT = ("commits", "finding", "looked", "prove")
+NOT_BUILT = ("commits", "finding", "prove")
 
 
 @dataclass
@@ -25,8 +26,11 @@ class Intent:
     proof: str
     tests: list
     proved_by: str
-    looked: str = "never"
-    passed: str | None = None
+    looked: str
+    passed: str | None
+
+    def fingerprint(self):
+        return hashlib.sha256(f"{self.what}\0{self.how}".encode()).hexdigest()
 
 
 class Project:
@@ -76,11 +80,24 @@ class Project:
                 self.tests[test].intents.append(name)
         verdicts = {self.tests[test].verdict for test in tests}
         proved_by = "outside" if "outside" in verdicts else "own" if tests else "nothing"
-        self.intents.append(Intent(name, row.line, table.section, what, how, proof, tests, proved_by))
+        times = [self.tests[test].passed for test in tests]
+        passed = min(times) if times and all(times) else None
+        intent = Intent(name, row.line, table.section, what, how, proof, tests, proved_by, "never", passed)
+        if seen := self.config.state["intents"].get(name):
+            intent.looked = "current" if seen == intent.fingerprint() else "changed"
+        self.intents.append(intent)
 
     def write(self, text):
         (self.config.root / self.config.page).write_bytes(text.encode())
         self.read(text)
+
+    def keep(self, part, news):
+        # Read again, since a proof can take long and somebody may have noted something meanwhile.
+        state = read_state(self.config.root)
+        state[part].update(news)
+        known = {"intents": {i.id for i in self.intents}, "tests": self.tests}
+        self.config.state = {part: {k: v for k, v in kept.items() if k in known[part]} for part, kept in state.items()}
+        write_state(self.config.root, self.config.state)
 
     def new_ids(self, text):
         """The highest number of every word, to count on from."""
@@ -113,12 +130,26 @@ def the_named(names, things, kind, key):
 
 
 def list_intents(project, args):
-    if args.changed:
-        raise Problem("list --changed is not built yet")
-    intents = [i for i in the_named(args.id, project.intents, "intent", "id")
-               if (not args.unproved or i.proved_by == "nothing") and (not args.own or i.proved_by == "own")]
+    return show_intents(
+        i for i in the_named(args.id, project.intents, "intent", "id")
+        if (not args.unproved or i.proved_by == "nothing") and (not args.own or i.proved_by == "own")
+        and (not args.changed or i.looked == "changed"))
+
+
+def show_intents(intents):
+    intents = list(intents)
     return {"intents": [asdict(i) for i in intents]}, [
-        f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}" for i in intents]
+        f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}\n"
+        f"    looked at: {i.looked}, last passed: {i.passed or 'never'}" for i in intents]
+
+
+def looked(project, args):
+    intents = the_named(args.id, project.intents, "intent", "id")
+    if len({i.id for i in intents}) < len(intents):
+        raise Problem("two of these intents have the same id")
+    project.keep("intents", {i.id: i.fingerprint() for i in intents})
+    project.read(project.text)
+    return show_intents(the_named(args.id, project.intents, "intent", "id"))
 
 
 def list_tests(project, args):
@@ -126,7 +157,7 @@ def list_tests(project, args):
              if not (args.unlinked and t.intents) and not (args.unbacked and t.backed)]
     return {"tests": [asdict(t) for t in tests]}, [
         f"{t.name}: claims {t.claims}, counts as {t.verdict}: {t.why}\n    path: {t.path}\n    ref: {t.ref or 'none'}\n"
-        f"    intents: {' '.join(t.intents) or 'none'}" for t in tests]
+        f"    intents: {' '.join(t.intents) or 'none'}\n    last passed: {t.passed or 'never'}" for t in tests]
 
 
 def add(project, args):
@@ -157,7 +188,10 @@ def print_page(project, args):
     return {"page": text}, text
 
 
-COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests, "add": add, "load": load, "print": print_page}
+COMMANDS = {
+    None: report, "check": check, "list": list_intents, "tests": list_tests, "looked": looked,
+    "add": add, "load": load, "print": print_page,
+}
 
 
 class Parser(argparse.ArgumentParser):
@@ -190,6 +224,7 @@ def read_arguments():
         sub.add_argument(f"--{name}", required=True, metavar="TEXT", help=text)
     sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
     command("load", "give an id to each row of a page without them", "source")
+    command("looked", "note that somebody looked at the proof of these intents as their text is now", "id", nargs="+")
     command("print", "print the page", plain="leave out the ids")
     for name in NOT_BUILT:
         command(name, "not built yet")
