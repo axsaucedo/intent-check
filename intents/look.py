@@ -24,8 +24,7 @@ COLOURS = {
 BOLD = ("id", "heading", "tile")
 MARKS = {"passed": "●", "current": "●", "failed": "✕", "changed": "▲", "never": "○"}
 TURNING = "◐◓◑◒"
-# Code whose marks can go. Where it touches other text the marks stay, or only a colour would say where it ends.
-CODE = re.compile(r"(?<![^\s(])(`+)(?!`)(.+?)(?<!`)\1(?=[,.;:)]*(?:\s|$))")
+CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 MOVE = 0.2  # seconds
 CLEAR, BACK = "\r\x1b[0m\x1b[K", "\x1b[0m\x1b[?25h"
 
@@ -89,10 +88,14 @@ def neon_pieces(pieces):
             continue
         if kind in MARKS:
             chars += [(MARKS[kind], kind), (" ", "glue")]
-        # Numbers stand below each other.
-        text, at = text.rjust(3) if kind == "number" else text, 0
+        if kind == "number":
+            # Numbers stand below each other.
+            chars += [(" ", "glue")] * (3 - len(text))
+        at = 0
         for code in CODE.finditer(text) if kind in ("text", "dim") else ():
-            chars += [(char, kind) for char in text[at:code.start()]] + [(char, "code") for char in code[2]]
+            # Where code touches other text its marks stay, or only a colour would say where it ends.
+            alone = text[:code.start()][-1:] in ("", " ", "(") and re.match(r"[,.;:)]*(\s|$)", text[code.end():])
+            chars += [(char, kind) for char in text[at:code.start()]] + [(char, "code") for char in (code[2] if alone else code[0])]
             at = code.end()
         chars += [(char, kind) for char in text[at:]]
     return chars
