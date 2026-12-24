@@ -39,6 +39,10 @@ ref: own
 
 **A claim is only counted when a script finds something behind it**: a step that asks the program, a recorded file that the test opens, an address and a section. Otherwise the answer is the agent's own. The owner's word is shown and never counts, since a wish is not an expected answer. This is a lower bar than truth: the tool cannot tell whether a recording is real, or whether the test compares with the answer it asked for.
 
+## The look
+
+On a terminal every answer is drawn in the purple neon of phactory, and ph's shader lights it. Into a pipe or a file, with `--json`, with `NO_COLOR` or with `TERM=dumb` it is plain text. `make look` shows every screen.
+
 ## Commands
 
 Every command but `print` begins with one line that counts the intents: how many are proved by something outside, only by the agent's own answers, and by nothing. Every command takes `--json`, before or after its name, and then prints one object as in `schema.json`.
