@@ -3,7 +3,7 @@ import argparse
 import json
 import signal
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from . import page as pages
 from .page import Problem
@@ -90,7 +90,39 @@ def check(project, args):
     return {"mistakes": project.mistakes}, ["{path}:{line}: {kind}: {message}".format(**m) for m in project.mistakes]
 
 
-COMMANDS = {None: report, "check": check}
+def the_named(wanted, things, key, kind):
+    known = {key(thing) for thing in things}
+    for name in wanted:
+        if name not in known:
+            raise Problem(f"there is no {kind} {name}")
+    return [thing for thing in things if not wanted or key(thing) in wanted]
+
+
+def list_intents(project, args):
+    if args.changed:
+        raise Problem("list --changed is not built yet")
+    intents = the_named(args.id, project.intents, lambda i: i.id, "intent")
+    if args.unproved:
+        intents = [i for i in intents if i.proved_by == "nothing"]
+    if args.own:
+        intents = [i for i in intents if i.proved_by == "own"]
+    lines = [f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}"
+             for i in intents]
+    return {"intents": [asdict(i) for i in intents]}, lines
+
+
+def list_tests(project, args):
+    tests = the_named(args.name, list(project.tests.values()), lambda t: t.name, "test")
+    if args.unlinked:
+        tests = [t for t in tests if not t.intents]
+    if args.unbacked:
+        tests = [t for t in tests if not t.backed]
+    lines = [f"{t.name}: claims {t.claims}, counts as {t.verdict}: {t.why}\n    path: {t.path}\n    ref: {t.ref or 'none'}\n"
+             f"    intents: {' '.join(t.intents) or 'none'}" for t in tests]
+    return {"tests": [asdict(t) for t in tests]}, lines
+
+
+COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests}
 
 
 class Parser(argparse.ArgumentParser):
@@ -110,6 +142,15 @@ def read_arguments():
         return sub
 
     command("check", "print every mistake")
+    sub = command("list", "list intents")
+    sub.add_argument("id", nargs="*", metavar="ID")
+    sub.add_argument("--unproved", action="store_true", help="those no test proves")
+    sub.add_argument("--own", action="store_true", help="those only the agent's own answers prove")
+    sub.add_argument("--changed", action="store_true", help="not built yet")
+    sub = command("tests", "list tests with their claim and their intents")
+    sub.add_argument("name", nargs="*", metavar="NAME")
+    sub.add_argument("--unlinked", action="store_true", help="those no intent names")
+    sub.add_argument("--unbacked", action="store_true", help="those whose claim has nothing behind it")
     for name in NOT_BUILT:
         command(name, "not built yet")
     args, rest = parser.parse_known_args()
