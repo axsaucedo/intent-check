@@ -1,6 +1,5 @@
 """The page: tables of intents in Markdown. Reading finds the rows, writing changes single lines and no others."""
 import re
-import subprocess
 from dataclasses import dataclass
 
 ID = re.compile(r"([a-z]+)-([1-9][0-9]*)")
@@ -26,7 +25,6 @@ class Row:
 @dataclass
 class Table:
     section: str
-    heading: int
     line: int
     heads: list
     rows: list
@@ -39,12 +37,8 @@ class Table:
 
 
 def cells(line):
-    parts = PIPE.split(line.strip(" \t"))
-    if len(parts) > 1 and not parts[0]:
-        parts = parts[1:]
-    if len(parts) > 1 and not parts[-1]:
-        parts = parts[:-1]
-    return [p.strip(" \t").replace(r"\|", "|") for p in parts]
+    inside = re.sub(r"^\||(?<!\\)\|$", "", line.strip(" \t"))
+    return [cell.strip(" \t").replace(r"\|", "|") for cell in PIPE.split(inside)]
 
 
 def show(values):
@@ -60,8 +54,7 @@ def prints_back(row):
 def parse(text):
     """The tables whose last two heads are How and Proof."""
     lines = [line.removesuffix("\r") for line in text.split("\n")]
-    tables, section, heading, fence, paragraph = [], "", 0, "", ""
-    number = 0
+    tables, section, fence, paragraph, number = [], "", "", "", 0
     while number < len(lines):
         line = lines[number]
         number += 1  # from here on the number of this line, counted from 1
@@ -72,9 +65,9 @@ def parse(text):
         elif match := FENCE.match(line):
             fence = match[1]
         elif match := HEADING.match(line):
-            section, heading = match[1], number
+            section = match[1]
         elif before and UNDERLINE.match(line):
-            section, heading = before, number
+            section = before
         elif "|" in line and not line.startswith(("    ", "\t")):
             heads, below, rows = cells(line), cells(lines[number]) if number < len(lines) else [], []
             whole = len(heads) == len(below) and all(re.fullmatch(":?-+:?", c) for c in below)
@@ -84,7 +77,7 @@ def parse(text):
                     rows.append(Row(number + 1, lines[number], cells(lines[number])))
                     number += 1
             if heads[-2:] == ["How", "Proof"] and (whole or line.lstrip().startswith("|")):
-                tables.append(Table(section, heading, number - len(rows) - whole, heads, rows, whole))
+                tables.append(Table(section, number - len(rows) - whole, heads, rows, whole))
         elif not OTHER_BLOCK.match(line):
             paragraph = line.strip()
     return tables
@@ -127,13 +120,11 @@ def with_ids(text, source, highest):
 def with_intent(text, section, what, how, proof, highest):
     """The text with one more row at the end of the section's table, and the line of that row."""
     tables = [table for table in parse(text) if table.has_ids and table.section == section]
-    if not tables:
-        raise Problem(f"there is no table of intents right below a heading {section}")
-    if len(tables) > 1:
-        raise Problem(f"there are {len(tables)} tables of intents below {section}, and only you know which one is meant")
+    if len(tables) != 1:
+        raise Problem(f"there are {len(tables)} tables of intents right below a heading {section}, and not one")
     table = tables[0]
-    ids = [match for row in table.rows if (match := ID.fullmatch(row.cells[0]))]
-    word = ids[-1][1] if ids else first_word(section)
+    ids = [match[1] for row in table.rows if (match := ID.fullmatch(row.cells[0]))]
+    word = ids[-1] if ids else first_word(section)
     lines = text.split("\n")
     last = table.line + 1 + len(table.rows)
     row = show([next_id(word, highest), what, how, proof])
@@ -156,37 +147,13 @@ def next_id(word, highest):
     return f"{word}-{highest[word]}"
 
 
+def ids(text):
+    return [row.cells[0] for table in parse(text) if table.has_ids for row in table.rows]
+
+
 def highest_ids(texts):
     highest = {}
-    for text in texts:
-        for table in parse(text):
-            for row in table.rows if table.has_ids else ():
-                if match := ID.fullmatch(row.cells[0]):
-                    highest[match[1]] = max(highest.get(match[1], 0), int(match[2]))
+    for match in (ID.fullmatch(name) for text in texts for name in ids(text)):
+        if match:
+            highest[match[1]] = max(highest.get(match[1], 0), int(match[2]))
     return highest
-
-
-def history(root, page):
-    """Every version of the page git knows of, so that the number of a deleted intent is never given again."""
-    def git(*args, **more):
-        return subprocess.run(["git", "-C", root, "-c", "core.quotePath=false", *args], capture_output=True, **more)
-
-    try:
-        # -m and --full-history also show what a merge or a merged branch had and dropped.
-        log = git("log", "--follow", "-m", "--full-history", "--no-show-signature", "--format=%x00%H", "--name-only", "--", page)
-    except FileNotFoundError:
-        return []
-    if log.returncode:
-        return []  # no repository, or no commit in it yet
-    versions = set()
-    for commit in log.stdout.split(b"\0")[1:]:
-        sha, *paths = commit.split(b"\n")
-        versions |= {sha + b":" + path for path in paths if path}
-    blobs, texts = git("cat-file", "--batch", input=b"\n".join(sorted(versions)) + b"\n").stdout, {}
-    while blobs:
-        head, _, blobs = blobs.partition(b"\n")
-        if not head.endswith(b" missing"):
-            size = int(head.split()[-1])
-            texts[head] = blobs[:size].decode("utf-8", "replace")
-            blobs = blobs[size + 1:]
-    return texts.values()
