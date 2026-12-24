@@ -31,4 +31,6 @@ A test says where its expected answer comes from in the first line that starts w
 
 ## What this cannot see
 
+A recording of what our own tool printed earlier is not an outside answer. It shows that nothing changed. The tool cannot see the difference, so the writer of the test has to say `ref: own`.
+
 The tool cannot tell whether a recording is real, whether a test compares with the answer it asked for, or whether a number in a test was once copied from the program. A marker can be put in a test to please the tool, or stand in a docstring. In our own checks all prose is in `#` comments. The verdict means "a script found something behind the claim", and the README says so. These rules have no outside reference. They are ours.
