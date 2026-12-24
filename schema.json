@@ -318,7 +318,6 @@
         "how",
         "proof",
         "tests",
-        "claimed",
         "proved_by",
         "looked",
         "passed"
@@ -348,13 +347,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "claimed": {
-          "enum": [
-            "outside",
-            "own",
-            "nothing"
-          ]
         },
         "proved_by": {
           "enum": [
@@ -420,7 +412,7 @@
         },
         "backed": {
           "type": "boolean",
-          "description": "A script found something behind the claim. True for own, false for none and unclear."
+          "description": "A script found something behind the claim. True for own, false for owner, none and unclear."
         },
         "why": {
           "type": "string",
