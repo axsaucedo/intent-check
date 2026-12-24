@@ -7,9 +7,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import page as pages
+from .config import read_config, read_text
 from .git import history
 from .page import Problem
-from .tests import KINDS, named_tests, read_config, read_tests, read_text
+from .tests import KINDS, named_tests, read_tests
 
 NOT_BUILT = ("commits", "finding", "looked", "prove")
 
@@ -30,7 +31,11 @@ class Intent:
 
 class Project:
     def __init__(self, config, text):
-        self.config, self.text = config, text
+        self.config = config
+        self.read(text)
+
+    def read(self, text):
+        config, self.text = self.config, text
         self.intents, self.mistakes = [], []
         self.tests, self.names, doubles = read_tests(config)
         for path, first in doubles:
@@ -73,6 +78,14 @@ class Project:
         proved_by = "outside" if "outside" in verdicts else "own" if tests else "nothing"
         self.intents.append(Intent(name, row.line, table.section, what, how, proof, tests, proved_by))
 
+    def write(self, text):
+        (self.config.root / self.config.page).write_bytes(text.encode())
+        self.read(text)
+
+    def new_ids(self, text):
+        """The highest number of every word, to count on from."""
+        return pages.highest_ids([text, *history(self.config.root, self.config.page)])
+
     def summary(self):
         count = {kind: sum(i.proved_by == kind for i in self.intents) for kind in ("outside", "own", "nothing")}
         return {"intents": len(self.intents), **count}
@@ -92,67 +105,51 @@ def check(project, args):
     return {"mistakes": project.mistakes}, ["{path}:{line}: {kind}: {message}".format(**m) for m in project.mistakes]
 
 
-def the_named(wanted, things, key, kind):
-    known = {key(thing) for thing in things}
-    for name in wanted:
-        if name not in known:
+def the_named(names, things, kind, key):
+    for name in names:
+        if name not in [getattr(thing, key) for thing in things]:
             raise Problem(f"there is no {kind} {name}")
-    return [thing for thing in things if not wanted or key(thing) in wanted]
+    return [thing for thing in things if not names or getattr(thing, key) in names]
 
 
 def list_intents(project, args):
     if args.changed:
         raise Problem("list --changed is not built yet")
-    intents = the_named(args.id, project.intents, lambda i: i.id, "intent")
-    if args.unproved:
-        intents = [i for i in intents if i.proved_by == "nothing"]
-    if args.own:
-        intents = [i for i in intents if i.proved_by == "own"]
-    lines = [f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}"
-             for i in intents]
-    return {"intents": [asdict(i) for i in intents]}, lines
+    intents = [i for i in the_named(args.id, project.intents, "intent", "id")
+               if (not args.unproved or i.proved_by == "nothing") and (not args.own or i.proved_by == "own")]
+    return {"intents": [asdict(i) for i in intents]}, [
+        f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}" for i in intents]
 
 
 def list_tests(project, args):
-    tests = the_named(args.name, list(project.tests.values()), lambda t: t.name, "test")
-    if args.unlinked:
-        tests = [t for t in tests if not t.intents]
-    if args.unbacked:
-        tests = [t for t in tests if not t.backed]
-    lines = [f"{t.name}: claims {t.claims}, counts as {t.verdict}: {t.why}\n    path: {t.path}\n    ref: {t.ref or 'none'}\n"
-             f"    intents: {' '.join(t.intents) or 'none'}" for t in tests]
-    return {"tests": [asdict(t) for t in tests]}, lines
+    tests = [t for t in the_named(args.name, [*project.tests.values()], "test", "name")
+             if not (args.unlinked and t.intents) and not (args.unbacked and t.backed)]
+    return {"tests": [asdict(t) for t in tests]}, [
+        f"{t.name}: claims {t.claims}, counts as {t.verdict}: {t.why}\n    path: {t.path}\n    ref: {t.ref or 'none'}\n"
+        f"    intents: {' '.join(t.intents) or 'none'}" for t in tests]
 
 
-def write(config, text):
-    (config.root / config.page).write_bytes(text.encode())
-    return Project(config, text)
-
-
-def add(config, args):
-    if any(c in value for value in (args.what, args.how, args.proof) for c in "\r\n"):
-        raise Problem("a cell of a table is one line")
+def add(project, args):
     what, how, proof = (value.strip(" \t") for value in (args.what, args.how, args.proof))
-    if not (what and how and proof):
-        raise Problem("the text, the how and the proof cannot be empty")
-    text = read_text(config.root / config.page)
-    highest = pages.highest_ids([text, *history(config.root, config.page)])
-    text, line = pages.with_intent(text, args.section, what, how, proof, highest)
-    project = write(config, text)
+    if not (what and how and proof) or any(c in what + how + proof for c in "\r\n"):
+        raise Problem("the text, the how and the proof are each one line and not empty")
+    text, line = pages.with_intent(project.text, args.section, what, how, proof, project.new_ids(project.text))
+    project.write(text)
     intent = next(i for i in project.intents if i.line == line)
-    return project, {"intent": asdict(intent)}, [intent.id]
+    return {"intent": asdict(intent)}, [intent.id]
 
 
-def load(config, args):
-    target = config.root / config.page
+def load(project, args):
+    page = project.config.page
+    target = project.config.root / page
     if target.exists() and not (Path(args.source).exists() and target.samefile(args.source)):
-        raise Problem(f"{config.page} exists and is not overwritten")
+        raise Problem(f"{page} exists and is not overwritten")
     text = read_text(args.source)
-    highest = pages.highest_ids([text, *history(config.root, config.page)])
-    text, added = pages.with_ids(text, args.source, highest)
+    text, added = pages.with_ids(text, args.source, project.new_ids(text))
     if not added:
         raise Problem(f"{args.source} has no table without ids that ends in How and Proof")
-    return write(config, text), {"page": config.page, "added": added}, [f"{added} intents got an id in {config.page}"]
+    project.write(text)
+    return {"page": page, "added": added}, [f"{added} intents got an id in {page}"]
 
 
 def print_page(project, args):
@@ -160,8 +157,7 @@ def print_page(project, args):
     return {"page": text}, text
 
 
-COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests, "print": print_page}
-CHANGES = {"add": add, "load": load}
+COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests, "add": add, "load": load, "print": print_page}
 
 
 class Parser(argparse.ArgumentParser):
@@ -174,28 +170,27 @@ def read_arguments():
     parser.add_argument("--json", action="store_true", help="print one object as in schema.json")
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    def command(name, text):
+    def command(name, text, *positional, nargs=None, **flags):
         sub = commands.add_parser(name, help=text, description=text, allow_abbrev=False)
         # Without a default of its own, or it would undo a --json before the name.
         sub.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+        for argument in positional:
+            sub.add_argument(argument, nargs=nargs, metavar=argument.upper())
+        for flag, meaning in flags.items():
+            sub.add_argument(f"--{flag}", action="store_true", help=meaning)
         return sub
 
     command("check", "print every mistake")
-    sub = command("list", "list intents")
-    sub.add_argument("id", nargs="*", metavar="ID")
-    sub.add_argument("--unproved", action="store_true", help="those no test proves")
-    sub.add_argument("--own", action="store_true", help="those only the agent's own answers prove")
-    sub.add_argument("--changed", action="store_true", help="not built yet")
-    sub = command("tests", "list tests with their claim and their intents")
-    sub.add_argument("name", nargs="*", metavar="NAME")
-    sub.add_argument("--unlinked", action="store_true", help="those no intent names")
-    sub.add_argument("--unbacked", action="store_true", help="those whose claim has nothing behind it")
+    command("list", "list intents", "id", nargs="*", unproved="those no test proves", own="those only the agent's own answers prove",
+            changed="those whose text changed since somebody looked at their proof")
+    command("tests", "list tests with their claim and their intents", "name", nargs="*", unlinked="those no intent names",
+            unbacked="those whose claim has nothing behind it")
     sub = command("add", "add an intent and print its id")
     for name, text in (("section", "the heading above the table"), ("what", "what you can do, and why"), ("how", "how to do it")):
         sub.add_argument(f"--{name}", required=True, metavar="TEXT", help=text)
     sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
-    command("load", "give an id to each row of a page without them").add_argument("source", metavar="SOURCE")
-    command("print", "print the page").add_argument("--plain", action="store_true", help="leave out the ids")
+    command("load", "give an id to each row of a page without them", "source")
+    command("print", "print the page", plain="leave out the ids")
     for name in NOT_BUILT:
         command(name, "not built yet")
     args, rest = parser.parse_known_args()
@@ -209,11 +204,9 @@ def read_arguments():
 def run():
     args = read_arguments()
     config = read_config()
-    if args.command in CHANGES:
-        project, data, lines = CHANGES[args.command](config, args)
-    else:
-        project = Project(config, read_text(config.root / config.page))
-        data, lines = COMMANDS[args.command](project, args)
+    # load is the one command for which there is no page yet.
+    project = Project(config, "" if args.command == "load" else read_text(config.root / config.page))
+    data, lines = COMMANDS[args.command](project, args)
     summary = project.summary()
     if args.json:
         print(json.dumps({"command": args.command or "report", "summary": summary, **data}, ensure_ascii=False, indent=1))
