@@ -2,9 +2,14 @@
 import argparse
 import hashlib
 import json
+import re
+import shlex
 import signal
+import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import page as pages
@@ -13,7 +18,7 @@ from .git import history
 from .page import Problem
 from .tests import KINDS, named_tests, read_tests
 
-NOT_BUILT = ("commits", "finding", "prove")
+NOT_BUILT = ("commits", "finding")
 
 
 @dataclass
@@ -160,6 +165,29 @@ def list_tests(project, args):
         f"    intents: {' '.join(t.intents) or 'none'}\n    last passed: {t.passed or 'never'}" for t in tests]
 
 
+def prove(project, args):
+    command = project.config.run
+    if bool(args.id) == args.all:
+        raise Problem("prove needs either ids or --all")
+    if not isinstance(command, str) or not command.strip():
+        raise Problem("intents.toml: run is missing or not a text")
+    intents = the_named(args.id, project.intents, "intent", "id")
+    runs = []
+    for test in dict.fromkeys(test for intent in intents for test in intent.tests):
+        values = {"{name}": test, "{path}": project.tests[test].path}
+        line = re.sub(r"\{name\}|\{path\}", lambda match, values=values: shlex.quote(values[match[0]]), command)
+        start = time.monotonic()
+        code = subprocess.run(line, shell=True, cwd=project.config.root, stdin=subprocess.DEVNULL, stdout=sys.stderr).returncode
+        runs.append({"test": test, "passed": code == 0, "exit": code, "seconds": round(time.monotonic() - start, 1)})
+        if code == 0:
+            # Kept after each test, so that a stop in the middle loses nothing.
+            project.keep("tests", {test: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")})
+    unproved = [intent.id for intent in intents if not intent.tests]
+    return {"runs": runs, "unproved": unproved}, [
+        *("{test}: {0}, exit {exit}, {seconds} s".format("passed" if run["passed"] else "failed", **run) for run in runs),
+        *(f"{name}: no test" for name in unproved)]
+
+
 def add(project, args):
     what, how, proof = (value.strip(" \t") for value in (args.what, args.how, args.proof))
     if not (what and how and proof) or any(c in what + how + proof for c in "\r\n"):
@@ -189,7 +217,7 @@ def print_page(project, args):
 
 
 COMMANDS = {
-    None: report, "check": check, "list": list_intents, "tests": list_tests, "looked": looked,
+    None: report, "check": check, "list": list_intents, "tests": list_tests, "looked": looked, "prove": prove,
     "add": add, "load": load, "print": print_page,
 }
 
@@ -225,6 +253,7 @@ def read_arguments():
     sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
     command("load", "give an id to each row of a page without them", "source")
     command("looked", "note that somebody looked at the proof of these intents as their text is now", "id", nargs="+")
+    command("prove", "run the tests of these intents and keep when each last passed", "id", nargs="*", all="of all intents")
     command("print", "print the page", plain="leave out the ids")
     for name in NOT_BUILT:
         command(name, "not built yet")
@@ -252,12 +281,13 @@ def run():
               .format(**summary))
         for line in lines:
             print(line)
-    return int(args.command == "check" and bool(project.mistakes))
+    return int(bool(data.get("mistakes") or data.get("unproved") or any(not run["passed"] for run in data.get("runs", ()))))
 
 
 def main():
-    # So that a pipe into head ends quietly.
+    # So that a pipe into head, and ctrl-c in a long proof, end quietly.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     sys.stdout.reconfigure(encoding="utf-8", newline="")
     try:
         return run()
