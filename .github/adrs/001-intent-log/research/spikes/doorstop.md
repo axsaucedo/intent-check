@@ -58,7 +58,8 @@ The stop comes from the search for cycles, which only the command line adds. It 
 - **Read stderr and stdout.** Findings are lines like `WARNING: TST: TST-b: no links to parent document: INT`. The level can be told apart, except that `-v` prints `INFO` lines without it. Exit code 1 means an error, 0 means none, warnings included. `-e` turns warnings into errors and gives 1.
 - **Scripting interface.** `doorstop.build().get_issues()` gives every finding with its level. It must run in Doorstop's own Python as a separate program, because of `FORBIDDEN.md`. It does not look for cycles, and our two-level data cannot have any.
 - **Ids.** Map our ids to plain numbers without leading zeros and keep the map, so two of ours never become one of theirs. Find double ids before converting.
-- **Time.** A tiny project takes under a second. With 146 intents and 203 tests a run takes 13 to 17 seconds, and 1 to 2 seconds with `-F` after the first run. Other work ran on the machine, so these are rough. Many random cases should be small.
+- **Time.** On the command line, 146 intents and 203 tests took 13 to 17 seconds, and 1 to 2 seconds with `-F` after the first run. The laptop was overloaded, so these times are too high. Part of the cost is that Doorstop starts one `git add` process for each file it writes.
+- **Many cases: one process.** [batch.py](doorstop/batch.py) checks 20 projects twice each in one Doorstop process, with `settings.ADDREMOVE_FILES = False` so that no git process starts. All 40 answers were right, nothing leaked from one project to the next, and it took about 1 second. Generated cases should run this way, not through the command line. Run it with `tmp/venv/bin/python .github/adrs/001-intent-log/research/spikes/doorstop/batch.py tmp/batch`.
 
 ## Not checked
 
