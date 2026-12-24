@@ -57,13 +57,15 @@ Every command but `print` begins with one line that counts the intents: how many
 | `intents load SOURCE` | Read a page whose tables have no ids, give each row one, and write it to `page`. An existing other file is not overwritten. |
 | `intents print [--plain]` | Print the page from what was read. `--plain` leaves out the ids. |
 
+Only `add`, `load`, `looked` and `prove` write a file, and one that fails changes nothing, but for the tests that had passed before `prove` was stopped.
+
 It exits with 0 when all is well, 1 when `check` finds a mistake or `prove` has a test that fails or an intent without one, and 2 when the command cannot be carried out, with one line on stderr that says why. Listing something is not a failure.
 
 ### Details
 
 **Tables.** A table of intents has the heads `Id`, any text, `How`, `Proof`. A table whose last two heads are `How` and `Proof` and which is not one is a `bad-row` at its head line. Every other table is text, and so is everything in a code fence. Every row with four cells is an intent, also with a double or bad id. A row with another number of cells is only a `bad-row` and is not counted. The section is the nearest heading above. JSON gives a cell with `\|` as `|`, and `add` takes it that way too.
 
-**Ids.** A new id takes the word of the last id in its table, or else the first word of the nearest heading above, in lower case, skipping a, an and the. Its number is one above the highest that word ever had, in the page and in its git history.
+**Ids.** A new id takes the word of the last id in its table, or else the first word of the nearest heading above, in lower case, skipping a, an and the, or `intent` if there is no word of the letters a to z. Its number is one above the highest that word ever had, in the page and in its git history.
 
 **Tests in a proof.** A code span names a test when it is the name or the path of one. It is an `unknown-test` when it is none and is made of small letters, then digits, then small letters or digits (`d12`, `f2c`), or is a path that begins with the fixed part of `tests`. Any other code span is prose, so a mistyped name without a digit goes unseen. A range takes the names between its ends in plain text order. An end that does not exist, or a last before the first, is an `unknown-test`.
 
