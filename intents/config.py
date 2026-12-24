@@ -41,8 +41,11 @@ def read_config():
         if not isinstance(data.get(key), str) or not data[key].strip():
             raise Problem(f"intents.toml: {key} is missing or not a text")
     programs = data.get("programs", {})
-    if not isinstance(programs, dict) or not all(isinstance(marker, str) and marker.strip() for marker in programs.values()):
-        raise Problem("intents.toml: each name in [programs] needs a text that is not empty")
+    if not isinstance(programs, dict):
+        raise Problem("intents.toml: programs is not a table")
+    for name, marker in programs.items():
+        if not isinstance(marker, str) or not marker.strip():
+            raise Problem(f"intents.toml: the marker of the program {name} is empty or not a text")
     page, tests = (os.path.relpath(root / data[key], root) for key in ("page", "tests"))
     return Config(root, page, tests, data.get("run", ""), programs, read_state(root))
 
