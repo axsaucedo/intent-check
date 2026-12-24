@@ -15,12 +15,11 @@ from fractions import Fraction
 from pathlib import Path
 
 from . import page as pages
-from .config import read_config, read_state, read_text, write_state
-from .git import history
+from .config import STATE, read_config, read_state, read_text, write_state
+from .git import history, read_blobs, read_commits
 from .page import Problem
-from .tests import KINDS, named_tests, read_tests
+from .tests import KINDS, is_test, named_tests, read_tests, test_name
 
-NOT_BUILT = ("commits",)
 # Words too common to say what a finding is about.
 COMMON = set("that this with from your have what when which where then them they into once after before without nothing".split())
 
@@ -192,6 +191,39 @@ def prove(project, args):
         *(f"{name}: no test" for name in unproved)]
 
 
+def commits(project, args):
+    config, found = project.config, read_commits(project.config.root, args.rev)
+    # The page may still name a test that is gone, so the tests these commits changed are looked up too.
+    changed = {path for commit in found for paths, _, _ in commit.changes for path in paths}
+    names = project.names | {path: test_name(path) for path in changed if is_test(path, config.tests)}
+    proofs = [(i.id, set(named_tests(i.proof, set(names.values()), names, config.tests)[0])) for i in project.intents]
+    page_blobs = [blob for commit in found for paths, *blobs in commit.changes if paths[-1] == config.page for blob in blobs]
+    versions = dict(zip(page_blobs, read_blobs(config.root, page_blobs), strict=True))
+    known = dict.fromkeys(i.id for i in project.intents)
+    shown = []
+    for commit in found:
+        lines = re.findall(r"^Intent:(.*)", commit.message, re.M)
+        asked = list(dict.fromkeys(name for line in lines for name in re.split(r"[,\s]+", line) if name))
+        tests, added, code = set(), set(), False
+        for paths, old, new in commit.changes:
+            if paths[-1] == config.page:
+                added = set(pages.ids(versions[new])) - set(pages.ids(versions[old]))
+                continue
+            tests |= {names[path] for path in paths if path in names}
+            code = code or any(path not in names and path not in (STATE, "intents.toml") for path in paths)
+        shown.append({
+            "sha": commit.sha, "subject": commit.subject,
+            "named": [name for name in asked if name in known], "unknown": [name for name in asked if name not in known],
+            "linked": list(dict.fromkeys(name for name, proof in proofs if proof & tests)),
+            "added_with_code": [name for name in known if code and name in added]})
+    if args.none:
+        shown = [commit for commit in shown if not commit["named"] and not commit["linked"]]
+    titles = {"named": "named", "unknown": "named but not in the page", "linked": "by its tests", "added_with_code": "added with its code"}
+    return {"commits": shown}, [
+        "\n    ".join([f"{commit['sha']} {commit['subject']}",
+                       *(f"{title}: {' '.join(commit[key])}" for key, title in titles.items() if commit[key])]) for commit in shown]
+
+
 def finding(project, args):
     def words(text):
         return set(re.findall(r"[^\W\d_]{4,}", text.lower())) - COMMON
@@ -240,7 +272,7 @@ def print_page(project, args):
 
 COMMANDS = {
     None: report, "check": check, "list": list_intents, "tests": list_tests, "looked": looked, "prove": prove,
-    "finding": finding,
+    "commits": commits, "finding": finding,
     "add": add, "load": load, "print": print_page,
 }
 
@@ -275,15 +307,12 @@ def read_arguments():
         sub.add_argument(f"--{name}", required=True, metavar="TEXT", help=text)
     sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
     command("load", "give an id to each row of a page without them", "source")
+    command("commits", "say which intents a commit or a range belongs to", "rev", none="those that belong to none")
     command("finding", "suggest intents a finding may belong to", "text")
     command("looked", "note that somebody looked at the proof of these intents as their text is now", "id", nargs="+")
     command("prove", "run the tests of these intents and keep when each last passed", "id", nargs="*", all="of all intents")
     command("print", "print the page", plain="leave out the ids")
-    for name in NOT_BUILT:
-        command(name, "not built yet")
     args, rest = parser.parse_known_args()
-    if args.command in NOT_BUILT:
-        raise Problem(f"{args.command} is not built yet")
     if rest:
         raise Problem(f"unknown argument {rest[0]}")
     return args

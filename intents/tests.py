@@ -3,6 +3,7 @@ import glob
 import os
 import re
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 
 KINDS = ("program", "recording", "spec", "owner", "own", "none", "unclear")
 REF = re.compile(r"\s*(?:(?:#+|//+)\s*)*ref:(.*)")
@@ -29,14 +30,31 @@ def read_tests(config):
     for path in sorted(glob.glob(config.tests, root_dir=config.root, recursive=True)):
         if not (config.root / path).is_file():
             continue
-        name = re.split("[-.]", os.path.basename(path))[0]
-        names[path] = name
+        name = names[path] = test_name(path)
         if name in tests:
             doubles.append((path, tests[name].path))
         else:
             text = (config.root / path).read_bytes().decode("utf-8", "replace")
             tests[name] = Test(name, path, *judge(text.split("\n"), config), [], config.state["tests"].get(name))
     return tests, names, doubles
+
+
+def test_name(path):
+    return re.split("[-.]", os.path.basename(path))[0]
+
+
+def is_test(path, pattern):
+    """Whether glob would find this path if the file were there. It may be gone since."""
+    def fits(parts, patterns):
+        if not patterns:
+            return not parts
+        if patterns[0] == "**" and fits(parts, patterns[1:]):
+            return True
+        if not parts or (parts[0].startswith(".") and not patterns[0].startswith(".")):
+            return False
+        return fits(parts[1:], patterns) if patterns[0] == "**" else fnmatchcase(parts[0], patterns[0]) and fits(parts[1:], patterns[1:])
+
+    return fits(path.split("/"), pattern.split("/"))
 
 
 def judge(lines, config):
