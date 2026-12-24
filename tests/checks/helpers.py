@@ -68,7 +68,7 @@ def line_of(text, part):
 def same(what, got, want):
     if got == want:
         return
-    if type(got) in (set, dict) and type(want) in (set, dict):
+    if isinstance(got, (set, dict)) and isinstance(want, (set, dict)):
         # Only what differs, since these can hold hundreds of entries.
         got, want = ([x for x in (a.items() if isinstance(a, dict) else a) if x not in (b.items() if isinstance(b, dict) else b)]
                      for a, b in ((got, want), (want, got)))
