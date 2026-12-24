@@ -1,0 +1,7 @@
+page = "intents.md"
+tests = "tests/checks/c*.py"        # helpers.py and the other shared files are no tests
+run = "uv run --quiet python {path}"
+
+[programs]
+openfasttrace = "run_openfasttrace("
+doorstop = "run_doorstop("
