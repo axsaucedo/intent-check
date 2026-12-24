@@ -8,8 +8,11 @@ PAGE = f"""## Tabs
 | tabs-2 | A path is a name too. | x | `{TESTS}e01-one-two.wf` (left only), and `e02`. |
 | tabs-3 | Prose is no link. | x | `make test`, `full`, `D12`, `~/.claude`, `utf-8`, `notes/x.md`, `tests/other.md`, e02. |
 | tabs-4 | Both at once. | x | History: `e02`, `f01` to `f02`, `e01`. |
+| tabs-10 | Two spans with nothing between them. | x | `e02``make test` and `d98``make bench` |
 """
 names = ["d1", "d10-x", "d2-a-b", "d2c", "d3", "d4", "e01-one-two", "e02.old", "e09", "f01", "f02"]
+# tabs-10 names nothing. By CommonMark 6.1 a code span ends at as many code marks as it began with, so the two in the middle are
+# text, and each pair is one span such as e02``make test.
 folder = project("proofs", {"intents.md": PAGE} | {f"{TESTS}{n}.wf": "ref: own\n" for n in names})
 
 
@@ -19,6 +22,7 @@ def links():
 
 same("mistakes", ask(folder, "check")["mistakes"], [])
 wanted = {"tabs-1": ["d1", "d10", "d2", "d2c", "d3"], "tabs-2": ["e01", "e02"], "tabs-3": [], "tabs-4": ["e01", "e02", "f01", "f02"]}
+wanted["tabs-10"] = []
 same("tests of each intent", links(), wanted)
 same("tests no intent names", sorted(t["name"] for t in ask(folder, "tests", "--unlinked")["tests"]), ["d4", "e09"])
 tests = {t["name"]: (t["path"], sorted(t["intents"])) for t in ask(folder, "tests", "e02", "d2")["tests"]}
