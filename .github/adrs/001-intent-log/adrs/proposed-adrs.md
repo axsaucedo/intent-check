@@ -1,6 +1,6 @@
 # Proposed ADRs
 
-Status: proposed. Two ADRs. The recommendation is in bold.
+Status: approved on 24 December 2026, in the owner's place, after a separate review. Two ADRs. The recommendation is in bold.
 
 ## ADR-001: the page and what is kept beside it
 

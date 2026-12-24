@@ -1,6 +1,6 @@
 # ADR-001: the page and what is kept beside it
 
-Status: proposed.
+Status: accepted on 24 December 2026, in the owner's place, after a separate review.
 
 ## The page
 
@@ -9,7 +9,8 @@ Intents live in tables of a Markdown page. A table of intents has exactly these 
 - One row is one intent. The text says what you can do and why, in one cell, as phactory's page does. Its size is the size of phactory's rows.
 - An id is a short word and a number, such as `tabs-4`: `[a-z]+-[1-9][0-9]*`. It never changes. A new id takes one above the highest number that word ever had, in the page and in its git history.
 - A pipe inside a cell is written `\|`. A row of intents that would not print back as it was is a mistake, and nothing rewrites it silently.
-- A page with the same table without `Id` can be loaded. Loading gives every row an id from the first meaningful word of its section, and changes nothing else.
+- A page with the same table without `Id` can be loaded. Loading gives every row an id from the first word of its section, without a, an and the, and changes nothing else.
+- A table that ends in `How` and `Proof` and has the wrong heads is a mistake. Otherwise a misspelled head would hide its intents.
 
 ## Tests and links
 
