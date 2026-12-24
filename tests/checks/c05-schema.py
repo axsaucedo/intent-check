@@ -1,5 +1,5 @@
 # ref: spec https://json-schema.org/draft/2020-12/json-schema-validation section 6, and section 10 of its core part
-# Feature 12: every answer of phase 1 is one JSON object as schema.json says. The jsonschema package applies the specification.
+# Feature 12: every answer is one JSON object as schema.json says. The jsonschema package applies the specification.
 import json
 
 from helpers import HEAD, ROOT, ask, finish, git, project, run, same, write
@@ -35,7 +35,13 @@ commands = {
     "add": [("add", "--section", "Tabs", "--what", "Add a | b.", "--how", "x"),
             ("add", "--section", "Tabs", "--what", "Add another.", "--how", "x", "--proof", "`d07`")],
     "print": [("print",), ("print", "--plain")],
+    "looked": [("looked", "tabs-1"), ("looked", "tabs-1", "tabs-3")],
+    "prove": [("prove", "tabs-1"), ("prove", "--all")],
+    "finding": [("finding", "leave it again"), ("finding", "nobody shares this")],
+    "commits": [("commits", "HEAD"), ("commits", "HEAD~2..HEAD"), ("commits", "HEAD~2..HEAD", "--none")],
 }
+# Where each answer keeps its list.
+holds = {"list": "intents", "looked": "intents", "tests": "tests", "prove": "runs", "commits": "commits", "finding": "candidates"}
 
 
 def valid(said, args, exit, command):
@@ -60,14 +66,28 @@ for command, calls in commands.items():
         kinds = {m["kind"] for m in ask(folder, "check", exit=1)["mistakes"]}
         same("kinds of mistakes that went through the schema", kinds, set(schema["$defs"]["mistake"]["properties"]["kind"]["enum"]))
         write(folder, {"intents.md": page.replace("| tabs-3 | Three cells. |\n", "")})
+    if command == "commits":
+        # One names intents and brings a row with its code, one changes a test, and one does none of it.
+        git(folder, "commit", "--allow-empty", "-m", "Empty\n\nIntent: tabs-1")
+        git(folder, "commit", "--allow-empty", "-m", "Nothing")
+        git(folder, "add", ".")
+        git(folder, "commit", "-m", "All\n\nIntent: tabs-1, gone-1")
     for args in calls:
-        exit = 1 if command == "check" else 0
+        exit = int(command == "check" or args == ("prove", "--all"))
         for placed in ((*args, "--json"), ("--json", *args)):
             answer = valid(f"intents {' '.join(placed)}", placed, exit, command)
             # An empty list would be valid without saying anything.
-            if answer and command in ("list", "tests"):
-                same(f"intents {' '.join(placed)}: is not empty", bool(answer["intents" if command == "list" else "tests"]), True)
+            if answer and command in holds:
+                wanted = args != ("finding", "nobody shares this")
+                same(f"intents {' '.join(placed)}: is not empty", bool(answer[holds[command]]), wanted)
 
+# What prove and looked left behind shows in the lists: a time, and each state of a look.
+write(folder, {"intents.md": (folder / "intents.md").read_text().replace("Add another.", "Add one more.").replace("Add a ", "Add the ")})
+for args in (("list",), ("list", "--changed"), ("tests",)):
+    valid(f"intents {' '.join(args)} --json, after prove and looked", (*args, "--json"), 0, args[0])
+intents = ask(folder, "list")["intents"]
+same("states that went through the schema", {i["looked"] for i in intents}, set(schema["$defs"]["intent"]["properties"]["looked"]["enum"]))
+same("a time went through the schema", any(i["passed"] for i in intents), True)
 claims = {t["claims"] for t in ask(folder, "tests")["tests"]}
 same("claims that went through the schema", claims, set(schema["$defs"]["test"]["properties"]["claims"]["enum"]))
 same("print --json holds the page", ask(folder, "print")["page"] == run(folder, "print").stdout, True)
