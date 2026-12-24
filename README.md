@@ -81,7 +81,7 @@ It exits with 0 when all is well, 1 when `check` finds a mistake or `prove` has 
 
 ### Commits
 
-A commit belongs to the intents it names in its message, in a line `Intent: tabs-1, tabs-4`, and to the ones whose tests it changes. The two are shown apart, since one test can prove many intents. A named id that is not in the page is shown as unknown. An intent whose row is added by a commit that also changes a file other than the page, the state and the tests is shown as added with its code. `intents.toml` does not count as code.
+A commit belongs to the intents it names in its message, in a line `Intent: tabs-1, tabs-4`, and to the ones whose tests it changes. The two are shown apart, since one test can prove many intents. A named id that is not in the page is shown as unknown. An intent whose row is added by a commit that also changes a file other than the page, the state and the tests is shown as added with its code. `intents.toml` does not count as code. This holds also for a row that is not in the page now, as when `main..topic` is asked from main.
 
 Commits are compared with the page as it is now, and a merge with its first parent. Adding, deleting or renaming a test is a change to it. `--none` keeps a commit that names no known id and changes no linked test. Commits come in the order of `git log`, merges too, with the whole sha. The line must begin with `Intent:`; the ids are separated by commas or spaces, and there may be several such lines.
 
