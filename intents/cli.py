@@ -4,6 +4,7 @@ import json
 import signal
 import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from . import page as pages
 from .page import Problem
@@ -122,7 +123,44 @@ def list_tests(project, args):
     return {"tests": [asdict(t) for t in tests]}, lines
 
 
-COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests}
+def write(config, text):
+    (config.root / config.page).write_bytes(text.encode())
+    return Project(config, text)
+
+
+def add(config, args):
+    if any(c in value for value in (args.what, args.how, args.proof) for c in "\r\n"):
+        raise Problem("a cell of a table is one line")
+    what, how, proof = (value.strip(" \t") for value in (args.what, args.how, args.proof))
+    if not (what and how and proof):
+        raise Problem("the text, the how and the proof cannot be empty")
+    text = read_text(config.root / config.page)
+    highest = pages.highest_ids([text, *pages.history(config.root, config.page)])
+    text, line = pages.with_intent(text, args.section, what, how, proof, highest)
+    project = write(config, text)
+    intent = next(i for i in project.intents if i.line == line)
+    return project, {"intent": asdict(intent)}, [intent.id]
+
+
+def load(config, args):
+    target = config.root / config.page
+    if target.exists() and not (Path(args.source).exists() and target.samefile(args.source)):
+        raise Problem(f"{config.page} exists and is not overwritten")
+    text = read_text(args.source)
+    highest = pages.highest_ids([text, *pages.history(config.root, config.page)])
+    text, added = pages.with_ids(text, args.source, highest)
+    if not added:
+        raise Problem(f"{args.source} has no table without ids that ends in How and Proof")
+    return write(config, text), {"page": config.page, "added": added}, [f"{added} intents got an id in {config.page}"]
+
+
+def print_page(project, args):
+    text = pages.without_ids(project.text) if args.plain else project.text
+    return {"page": text}, text
+
+
+COMMANDS = {None: report, "check": check, "list": list_intents, "tests": list_tests, "print": print_page}
+CHANGES = {"add": add, "load": load}
 
 
 class Parser(argparse.ArgumentParser):
@@ -151,6 +189,12 @@ def read_arguments():
     sub.add_argument("name", nargs="*", metavar="NAME")
     sub.add_argument("--unlinked", action="store_true", help="those no intent names")
     sub.add_argument("--unbacked", action="store_true", help="those whose claim has nothing behind it")
+    sub = command("add", "add an intent and print its id")
+    for name, text in (("section", "the heading above the table"), ("what", "what you can do, and why"), ("how", "how to do it")):
+        sub.add_argument(f"--{name}", required=True, metavar="TEXT", help=text)
+    sub.add_argument("--proof", default="None.", metavar="TEXT", help="the tests that prove it, in code marks")
+    command("load", "give an id to each row of a page without them").add_argument("source", metavar="SOURCE")
+    command("print", "print the page").add_argument("--plain", action="store_true", help="leave out the ids")
     for name in NOT_BUILT:
         command(name, "not built yet")
     args, rest = parser.parse_known_args()
@@ -164,11 +208,16 @@ def read_arguments():
 def run():
     args = read_arguments()
     config = read_config()
-    project = Project(config, read_text(config.root / config.page))
-    data, lines = COMMANDS[args.command](project, args)
+    if args.command in CHANGES:
+        project, data, lines = CHANGES[args.command](config, args)
+    else:
+        project = Project(config, read_text(config.root / config.page))
+        data, lines = COMMANDS[args.command](project, args)
     summary = project.summary()
     if args.json:
         print(json.dumps({"command": args.command or "report", "summary": summary, **data}, ensure_ascii=False, indent=1))
+    elif args.command == "print":
+        sys.stdout.write(lines)
     else:
         print("{intents} intents: {outside} proved by something outside, {own} only by the agent's own answers, {nothing} by nothing"
               .format(**summary))
@@ -180,7 +229,7 @@ def run():
 def main():
     # So that a pipe into head ends quietly.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="")
     try:
         return run()
     except (Problem, OSError) as error:
