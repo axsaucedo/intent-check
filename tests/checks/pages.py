@@ -99,7 +99,10 @@ def files(cases):
         page += f"\n## {case.word.capitalize()} things\n\n{HEAD}"
         for row in case.rows:
             row["line"] = page.count("\n") + 1
-            proof = ", ".join(f"`{text}`" for text, _ in row["spans"]) + row["remark"]
+            proof, remark = ", ".join(f"`{text}`" for text, _ in row["spans"]), row["remark"]
+            # A row that had no test may get one later. Its remark is a sentence of its own then: a code mark right after another one
+            # would make one span of the two, by CommonMark 6.1, and the plan would name a test that the page does not.
+            proof += f". {remark}" if proof and remark and remark[0] not in " .," else remark
             page += f"| {row['id']} | {row['what']} | {row['how']} | {proof} |\n"
         made |= {TESTS + file: "ref: own\nexpect a=b\n" for file in case.tests.values()}
     return {"intents.md": page} | made
