@@ -19,12 +19,12 @@ What `intents` is supposed to do. The tool checks this page itself: `make run AR
 | links-2 | List the intents proved only by answers the building agent wrote, since those show that it agrees with itself. | `intents`, `intents list --own` | `c04`, `c08` |
 | links-3 | List the tests that prove no intent. | `intents tests --unlinked` | `c01`, `c02`, `c03` |
 | links-4 | Ask which intents a test belongs to. | `intents tests NAME` | `c01` |
-| links-5 | Ask which intents a commit belongs to, and see the ones that belong to none. | `intents commits` | None. |
-| links-6 | Ask which intent a finding belongs to and get candidates, or an honest none. | `intents finding` | None. |
+| links-5 | Ask which intents a commit belongs to, and see the ones that belong to none. | `intents commits` | `c12` |
+| links-6 | Ask which intent a finding belongs to and get candidates, or an honest none. | `intents finding` | `c15` |
 
 ## Time
 
 | Id | What you can do, and why | How | Proof |
 |---|---|---|---|
-| time-1 | See the intents whose text changed after somebody last looked at their proof. | `intents list --changed`, `intents looked` | None. |
-| time-2 | Run the proof of an intent and keep when it last passed. | `intents prove` | None. |
+| time-1 | See the intents whose text changed after somebody last looked at their proof. | `intents list --changed`, `intents looked` | `c13`, `c16` |
+| time-2 | Run the proof of an intent and keep when it last passed. | `intents prove` | `c14` |

@@ -14,6 +14,10 @@ Text after the table stays.
 ## The palette, and more
 
 {HEAD}
+## A plain section
+
+Only words here.
+
 ## Old names
 
 {HEAD}| tabs-7 | An old word lives on. | x | None. |
@@ -57,8 +61,9 @@ same("an id deleted by hand is not given again", add("Old names")["id"], "tabs-1
 # What cannot be carried out leaves the page as it is.
 before = page.read_bytes()
 refused("a section that does not exist", run(folder, "add", "--section", "Nowhere", "--what", "x", "--how", "x"))
+refused("a section without a table", run(folder, "add", "--section", "A plain section", "--what", "x", "--how", "x"))
 refused("no text", run(folder, "add", "--section", "Old names", "--how", "x"))
-same("the page after two refusals", page.read_bytes(), before)
+same("the page after the refusals", page.read_bytes(), before)
 # A cell is one line. Refused or folded into one, but never a broken table.
 run(folder, "add", "--section", "Old names", "--what", "One line.\nAnd another.", "--how", "x")
 same("the page after a text of two lines", ask(folder, "check")["mistakes"], [])

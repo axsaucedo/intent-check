@@ -5,3 +5,5 @@ run = "uv run --quiet python {path}"
 [programs]
 openfasttrace = "run_openfasttrace("
 doorstop = "run_doorstop("
+git = "run_git("
+sh = "run_sh("

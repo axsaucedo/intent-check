@@ -1,6 +1,6 @@
 # ref: own
 # README, "load" and "Ids": a page without ids gets them once, in a file of its own, and no other file is lost.
-from helpers import ask, finish, project, refused, run, same
+from helpers import ask, finish, project, refused, run, same, write
 
 THREE = "| What you can do | How | Proof |\n|---|---|---|\n"
 SOURCE = f"""# A page
@@ -51,4 +51,18 @@ same("the page after a refused load", page.read_text(), before)
 page.write_text(SOURCE)
 same("load in place", ask(folder, "load", "intents.md")["added"], 4)
 same("the page after a load in place", page.read_text(), wanted)
+# A page that has ids already. The README does not say whether that is refused, but no id and no word may change.
+WITH = wanted.replace("tab-2 ", "tab-9 ")
+for what, source_page in {"in place": page, "from another file": folder / "old/with-ids.md"}.items():
+    page.unlink()
+    source_page.write_text(WITH)
+    done = run(folder, "load", source_page.relative_to(folder))
+    same(f"load of a page with ids, {what}: exit", done.returncode in (0, 2), True)
+    if done.returncode == 0:
+        same(f"load of a page with ids, {what}: the page", page.read_text(), WITH)
+    else:
+        refused(f"load of a page with ids, {what}", done)
+        same(f"load of a page with ids, {what}: nothing written", page.exists(), source_page == page)
+    same(f"load of a page with ids, {what}: the source", source_page.read_text(), WITH)
+    write(folder, {"intents.md": WITH})
 finish()
