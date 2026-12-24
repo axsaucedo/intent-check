@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup run test lint count clean
+.PHONY: help setup run test look lint count clean
 
 JAR := tmp/refs/openfasttrace-4.12.1.jar
 JAR_URL := https://github.com/itsallcode/openfasttrace/releases/download/4.12.1/openfasttrace-4.12.1.jar
@@ -22,6 +22,9 @@ run: ## run the tool on this project's own page, ARGS="list --own" for a command
 
 test: setup ## run every check, or one with NAME=c01
 	uv run --quiet python tests/run.py $(NAME)
+
+look: setup ## show every screen of the tool on a small made-up project
+	uv run --quiet python tools/look.py
 
 lint: ## look for mistakes in the code and for forbidden dependencies
 	uv run --quiet ruff check .

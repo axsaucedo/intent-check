@@ -1,11 +1,11 @@
-"""The commands. Each gives what --json prints and the lines for a person."""
+"""The commands. Each gives what --json prints and the items that look.py draws for a person."""
 import argparse
 import hashlib
 import json
+import os
 import re
 import shlex
 import signal
-import subprocess
 import sys
 import time
 from collections import Counter
@@ -18,6 +18,7 @@ from pathlib import Path
 from . import page as pages
 from .config import STATE, keep, read_config, read_text
 from .git import history, read_blobs, read_commits
+from .look import Item, run_test, show, show_help, show_page
 from .page import Problem
 from .tests import KINDS, is_test, named_tests, read_tests, test_name
 
@@ -107,13 +108,15 @@ class Project:
 def report(project, args):
     backed = {kind: [test.backed for test in project.tests.values() if test.claims == kind] for kind in KINDS}
     claims = {kind: {"tests": len(of_kind), "backed": sum(of_kind)} for kind, of_kind in backed.items()}
-    lines = [f"{len(project.tests)} tests by their claim:"]
-    lines += [f"  {kind}: {n['tests']}, with something behind it: {n['backed']}" for kind, n in claims.items() if n["tests"]]
-    return {"claims": claims}, lines
+    behind = [(", ", "gap"), ("with something behind it", "dim"), (": ", "gap")]
+    facts = [(kind, [(str(n["tests"]), "number"), *behind, (str(n["backed"]), "number")]) for kind, n in claims.items() if n["tests"]]
+    return {"claims": claims}, [Item([(f"{len(project.tests)} tests by their claim", "heading"), (":", "gap")], facts, 2)]
 
 
 def check(project, args):
-    return {"mistakes": project.mistakes}, ["{path}:{line}: {kind}: {message}".format(**m) for m in project.mistakes]
+    return {"mistakes": project.mistakes}, [
+        Item([(f"{m['path']}:{m['line']}", "failed"), (": ", "line"), (m["kind"], "text"), (": ", "line"), (m["message"], "dim")])
+        for m in project.mistakes]
 
 
 def the_named(names, things, kind, key):
@@ -133,8 +136,16 @@ def list_intents(project, args):
 def show_intents(intents):
     intents = list(intents)
     return {"intents": [asdict(i) for i in intents]}, [
-        f"{i.id}: {i.what}\n    how: {i.how}\n    proof: {i.proof}\n    proved by: {' '.join([i.proved_by, *i.tests])}\n"
-        f"    looked at: {i.looked}, last passed: {i.passed or 'never'}" for i in intents]
+        Item([(i.id, "id"), (": ", "gap"), (i.what, "text")], [
+            ("how", [(i.how, "text")]),
+            ("proof", [(i.proof, "dim")]),
+            ("proved by", [(i.proved_by, i.proved_by), *((f" {test}", "code") for test in i.tests)]),
+            ("looked at", [(i.looked, i.looked), (", ", "gap"), ("last passed", "dim"), (": ", "gap"), when(i.passed)]),
+        ]) for i in intents]
+
+
+def when(passed):
+    return (passed, "passed") if passed else ("never", "never")
 
 
 def looked(project, args):
@@ -150,8 +161,13 @@ def list_tests(project, args):
     tests = [t for t in the_named(args.name, [*project.tests.values()], "test", "name")
              if not (args.unlinked and t.intents) and not (args.unbacked and t.backed)]
     return {"tests": [asdict(t) for t in tests]}, [
-        f"{t.name}: claims {t.claims}, counts as {t.verdict}: {t.why}\n    path: {t.path}\n    ref: {t.ref or 'none'}\n"
-        f"    intents: {' '.join(t.intents) or 'none'}\n    last passed: {t.passed or 'never'}" for t in tests]
+        Item([(t.name, "code"), (": ", "gap"), ("claims ", "dim"), (t.claims, "text"), (", ", "gap"),
+              ("counts as ", "dim"), (t.verdict, t.verdict), (": ", "gap"), (t.why, "dim")], [
+            ("path", [(t.path, "text")]),
+            ("ref", [(t.ref or "none", "text" if t.ref else "dim")]),
+            ("intents", [(" ".join(t.intents), "id") if t.intents else ("none", "dim")]),
+            ("last passed", [when(t.passed)]),
+        ]) for t in tests]
 
 
 def prove(project, args):
@@ -161,20 +177,21 @@ def prove(project, args):
     if not isinstance(command, str) or not command.strip():
         raise Problem("intents.toml: run is missing or not a text")
     intents = the_named(args.id, project.intents, "intent", "id")
-    runs = []
-    for test in dict.fromkeys(test for intent in intents for test in intent.tests):
+    tests, runs = list(dict.fromkeys(test for intent in intents for test in intent.tests)), []
+    for number, test in enumerate(tests, 1):
         values = {"{name}": test, "{path}": project.tests[test].path}
         line = re.sub(r"\{name\}|\{path\}", lambda match, values=values: shlex.quote(values[match[0]]), command)
         start = time.monotonic()
-        code = subprocess.run(line, shell=True, cwd=project.config.root, stdin=subprocess.DEVNULL, stdout=sys.stderr).returncode
+        code = run_test(line, project.config.root, test, f"{number} of {len(tests)}")
         runs.append({"test": test, "passed": code == 0, "exit": code, "seconds": round(time.monotonic() - start, 1)})
         if code == 0:
             # Kept after each test, so that a stop in the middle loses nothing.
             project.keep("tests", {test: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")})
     unproved = [intent.id for intent in intents if not intent.tests]
     return {"runs": runs, "unproved": unproved}, [
-        *("{test}: {0}, exit {exit}, {seconds} s".format("passed" if run["passed"] else "failed", **run) for run in runs),
-        *(f"{name}: no test" for name in unproved)]
+        *(Item([(run["test"], "code"), (": ", "gap"), ("passed", "passed") if run["passed"] else ("failed", "failed"), (", ", "gap"),
+                (f"exit {run['exit']}", "dim"), (", ", "gap"), (f"{run['seconds']} s", "dim")]) for run in runs),
+        *(Item([(name, "id"), (": ", "gap"), ("no test", "never")]) for name in unproved)]
 
 
 def commits(project, args):
@@ -185,7 +202,7 @@ def commits(project, args):
     proofs = [(i.id, set(named_tests(i.proof, set(names.values()), names, config.tests)[0])) for i in project.intents]
     blobs = [blob for paths, *pair in changes if paths[-1] == config.page for blob in pair]
     ids = {blob: dict.fromkeys(pages.ids(text)) for blob, text in zip(blobs, read_blobs(config.root, blobs), strict=True)}
-    known, shown, lines = dict.fromkeys(i.id for i in project.intents), [], []
+    known, shown, items = dict.fromkeys(i.id for i in project.intents), [], []
     for commit in found:
         asked = dict.fromkeys(re.findall(r"[^,\s]+", " ".join(re.findall(r"^Intent:(.*)", commit["message"], re.M))))
         # Also when the row is not in the page now: seen from main, the rows of a topic branch are what one asks about.
@@ -201,9 +218,10 @@ def commits(project, args):
         if args.none and (intents["named"] or intents["linked"]):
             continue
         shown.append({"sha": commit["sha"], "subject": commit["subject"], **intents})
-        lines.append(f"{commit['sha']} {commit['subject']}")
-        lines += [f"    {how.replace('_', ' ')}: {' '.join(some)}" for how, some in intents.items() if some]
-    return {"commits": shown}, lines
+        items.append(Item(
+            [(commit["sha"][:8], "code"), (commit["sha"][8:], "line"), (" ", "gap"), (commit["subject"], "text")],
+            [(how.replace("_", " "), [(" ".join(some), "text" if how == "unknown" else "id")]) for how, some in intents.items() if some]))
+    return {"commits": shown}, items
 
 
 def finding(project, args):
@@ -219,7 +237,8 @@ def finding(project, args):
             best.append((sum(Fraction(1, count[word]) for word in shared), intent, shared))
     best = sorted(best, key=lambda candidate: -candidate[0])[:5]
     return {"candidates": [{"id": i.id, "what": i.what, "score": float(score), "words": shared} for score, i, shared in best]}, [
-        f"{i.id}: {i.what}\n    score {float(score):.2f}: {' '.join(shared)}" for score, i, shared in best] or ["none"]
+        Item([(i.id, "id"), (": ", "gap"), (i.what, "text")], [(f"score {float(score):.2f}", [(" ".join(shared), "dim")])])
+        for score, i, shared in best] or [Item([("none", "dim")])]
 
 
 def add(project, args):
@@ -229,7 +248,7 @@ def add(project, args):
     text, line = pages.with_intent(project.text, args.section, what, how, proof, project.new_ids(project.text))
     project.write(text)
     intent = next(i for i in project.intents if i.line == line)
-    return {"intent": asdict(intent)}, [intent.id]
+    return {"intent": asdict(intent)}, [Item([(intent.id, "id")])]
 
 
 def load(project, args):
@@ -242,7 +261,7 @@ def load(project, args):
     if not added:
         raise Problem(f"{args.source} has no table without ids that ends in How and Proof")
     project.write(text)
-    return {"page": page, "added": added}, [f"{added} intents got an id in {page}"]
+    return {"page": page, "added": added}, [Item([(f"{added} intents got an id in ", "text"), (page, "code")])]
 
 
 def print_page(project, args):
@@ -259,6 +278,9 @@ COMMANDS = {
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise Problem(message)
+
+    def print_help(self, file=None):
+        show_help(self.format_help())
 
 
 def read_arguments():
@@ -302,29 +324,31 @@ def run():
     config = read_config()
     # load is the one command for which there is no page yet.
     project = Project(config, "" if args.command == "load" else read_text(config.root / config.page))
-    data, lines = COMMANDS[args.command](project, args)
+    data, items = COMMANDS[args.command](project, args)
     proved_by = Counter(intent.proved_by for intent in project.intents)
     summary = {"intents": len(project.intents), **{kind: proved_by[kind] for kind in ("outside", "own", "nothing")}}
     if args.json:
         print(json.dumps({"command": args.command or "report", "summary": summary, **data}, ensure_ascii=False, indent=1))
     elif args.command == "print":
-        sys.stdout.write(data["page"])
+        show_page(data["page"])
     else:
-        print("{intents} intents: {outside} proved by something outside, {own} only by the agent's own answers, {nothing} by nothing"
-              .format(**summary), *lines, sep="\n")
+        show(summary, items)
     return int(bool(data.get("mistakes") or data.get("unproved") or any(not run["passed"] for run in data.get("runs", ()))))
 
 
 def main():
-    # So that a pipe into head, and ctrl-c in a long proof, end quietly.
+    # So that a pipe into head ends quietly.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
     sys.stdout.reconfigure(encoding="utf-8", newline="")
     try:
         return run()
     except (Problem, OSError) as error:
         print("intents:", " ".join(str(error).split()), file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        # look.py has put the terminal back by now. The tool ends the way ctrl-c ends any program.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGINT)
 
 
 if __name__ == "__main__":
