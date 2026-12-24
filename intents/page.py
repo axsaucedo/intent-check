@@ -25,7 +25,6 @@ class Row:
 @dataclass
 class Table:
     section: str
-    heading: int
     line: int
     heads: list
     rows: list
@@ -38,12 +37,8 @@ class Table:
 
 
 def cells(line):
-    parts = PIPE.split(line.strip(" \t"))
-    if len(parts) > 1 and not parts[0]:
-        parts = parts[1:]
-    if len(parts) > 1 and not parts[-1]:
-        parts = parts[:-1]
-    return [p.strip(" \t").replace(r"\|", "|") for p in parts]
+    inside = re.sub(r"^\||(?<!\\)\|$", "", line.strip(" \t"))
+    return [cell.strip(" \t").replace(r"\|", "|") for cell in PIPE.split(inside)]
 
 
 def show(values):
@@ -59,8 +54,7 @@ def prints_back(row):
 def parse(text):
     """The tables whose last two heads are How and Proof."""
     lines = [line.removesuffix("\r") for line in text.split("\n")]
-    tables, section, heading, fence, paragraph = [], "", 0, "", ""
-    number = 0
+    tables, section, fence, paragraph, number = [], "", "", "", 0
     while number < len(lines):
         line = lines[number]
         number += 1  # from here on the number of this line, counted from 1
@@ -71,9 +65,9 @@ def parse(text):
         elif match := FENCE.match(line):
             fence = match[1]
         elif match := HEADING.match(line):
-            section, heading = match[1], number
+            section = match[1]
         elif before and UNDERLINE.match(line):
-            section, heading = before, number
+            section = before
         elif "|" in line and not line.startswith(("    ", "\t")):
             heads, below, rows = cells(line), cells(lines[number]) if number < len(lines) else [], []
             whole = len(heads) == len(below) and all(re.fullmatch(":?-+:?", c) for c in below)
@@ -83,7 +77,7 @@ def parse(text):
                     rows.append(Row(number + 1, lines[number], cells(lines[number])))
                     number += 1
             if heads[-2:] == ["How", "Proof"] and (whole or line.lstrip().startswith("|")):
-                tables.append(Table(section, heading, number - len(rows) - whole, heads, rows, whole))
+                tables.append(Table(section, number - len(rows) - whole, heads, rows, whole))
         elif not OTHER_BLOCK.match(line):
             paragraph = line.strip()
     return tables
@@ -126,13 +120,11 @@ def with_ids(text, source, highest):
 def with_intent(text, section, what, how, proof, highest):
     """The text with one more row at the end of the section's table, and the line of that row."""
     tables = [table for table in parse(text) if table.has_ids and table.section == section]
-    if not tables:
-        raise Problem(f"there is no table of intents right below a heading {section}")
-    if len(tables) > 1:
-        raise Problem(f"there are {len(tables)} tables of intents below {section}, and only you know which one is meant")
+    if len(tables) != 1:
+        raise Problem(f"there are {len(tables)} tables of intents right below a heading {section}, and not one")
     table = tables[0]
-    ids = [match for row in table.rows if (match := ID.fullmatch(row.cells[0]))]
-    word = ids[-1][1] if ids else first_word(section)
+    ids = [match[1] for row in table.rows if (match := ID.fullmatch(row.cells[0]))]
+    word = ids[-1] if ids else first_word(section)
     lines = text.split("\n")
     last = table.line + 1 + len(table.rows)
     row = show([next_id(word, highest), what, how, proof])
