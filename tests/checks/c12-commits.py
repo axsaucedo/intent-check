@@ -44,7 +44,7 @@ class History:
         after, when = side.files(), 1760000000 + 60 * self.number
         self.stream += f"commit refs/heads/{branch}\nmark :{self.number}\ncommitter C <c@example.org> {when} +0000\n"
         self.stream += data(message) + (f"from :{side.mark}\n" if side.mark else "") + (f"merge :{merge}\n" if merge else "")
-        self.stream += "".join(f"D {place(path)}\n" for path in before.keys() - after.keys())
+        self.stream += "".join(f"D {place(path)}\n" for path in sorted(before.keys() - after.keys()))
         self.stream += "".join(f"M 100644 inline {place(p)}\n{data(t)}" for p, t in after.items() if before.get(p) != t) + "\n"
         side.mark = self.number
 
@@ -125,7 +125,7 @@ def history(outside):
         made.step("main", main, other)
     before, theirs = main.files(), topic.files()
     main.rows += [r for r in topic.rows if r["id"] not in fork_rows]
-    for path in (fork.keys() | theirs.keys()) - {"intents.md"}:
+    for path in sorted((fork.keys() | theirs.keys()) - {"intents.md"}):
         if fork.get(path) != theirs.get(path):
             main.tree.pop(path, None)
             main.tree |= {path: theirs[path]} if path in theirs else {}
