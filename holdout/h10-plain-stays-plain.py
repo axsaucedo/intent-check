@@ -1,4 +1,5 @@
-# ref: program git
+# ref: own
+# Git only keeps the older tool here. The answer is what our own tool said before, so it shows that nothing changed.
 # A script beside the person reads what the tool prints. Git still has the tool from before the look, and that one says what plain is.
 import io
 import os

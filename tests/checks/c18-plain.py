@@ -1,4 +1,5 @@
-# ref: recording tests/real/look/plain.json
+# ref: own
+# What is recorded in tests/real/look/plain.json is what this tool itself printed. So it shows that nothing changed, not that it is right.
 # ADR-003: plain stays plain. What the tool printed before it had a look is recorded, and every way to ask for plain output still
 # gives the same bytes: a pipe, a file, --json on a terminal, NO_COLOR and TERM=dumb.
 import json
