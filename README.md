@@ -73,7 +73,7 @@ It exits with 0 when all is well, 1 when `check` finds a mistake or `prove` has 
 
 **Filters** together mean "and". An id or a test name that does not exist is an error (exit 2). `looked` and `prove` with no id are errors too.
 
-**Running.** `run` is a shell command, started in the folder of `intents.toml`, with `{name}` and `{path}` quoted. What it prints goes to stderr.
+**Running.** `run` is a shell command, started in the folder of `intents.toml`, with `{name}` and `{path}` quoted. What it prints goes to stderr. An intent without a test does not stop the others from running. A test that fails keeps the time it last passed. Times are in UTC, to the second.
 
 ### Mistakes
 
@@ -83,8 +83,8 @@ It exits with 0 when all is well, 1 when `check` finds a mistake or `prove` has 
 
 A commit belongs to the intents it names in its message, in a line `Intent: tabs-1, tabs-4`, and to the ones whose tests it changes. The two are shown apart, since one test can prove many intents. A named id that is not in the page is shown as unknown. An intent whose row is added by a commit that also changes a file other than the page, the state and the tests is shown as added with its code. `intents.toml` does not count as code.
 
-Commits are compared with the page as it is now, and a merge with its first parent. Adding, deleting or renaming a test is a change to it. `--none` keeps a commit that names no known id and changes no linked test.
+Commits are compared with the page as it is now, and a merge with its first parent. Adding, deleting or renaming a test is a change to it. `--none` keeps a commit that names no known id and changes no linked test. Commits come in the order of `git log`, merges too, with the whole sha. The line must begin with `Intent:`; the ids are separated by commas or spaces, and there may be several such lines.
 
 ### What is kept
 
-`intents-state.json` lies beside `intents.toml` and belongs in git. An intent is `never` looked at, `current` or `changed`. Only its text and its how count, to the letter. A test that passes does not mark an intent as looked at.
+`intents-state.json` lies beside `intents.toml` and belongs in git. An intent is `never` looked at, `current` or `changed`. Only its text and its how count, to the letter. A test that passes does not mark an intent as looked at. `--changed` lists only `changed` and not `never`. What is kept about an intent or a test that is gone is dropped at the next write. A state file that cannot be read is an error, and is never overwritten.
