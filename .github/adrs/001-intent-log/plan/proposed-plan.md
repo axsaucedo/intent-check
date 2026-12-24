@@ -14,8 +14,11 @@ Every check is one file in `tests/checks/`, runs the real `intents` program from
 
 ## Phases
 
+From phase 3 on, holdout checks are written before the builder starts. In phases 1 and 2 they were not.
+
 1. **The page and the links.** Features 1 to 6, 11 and 12. First a worker writes the checks, which fail. Then another builds until they pass. *Gate:* `make test` and `make lint` pass on main, and the real page prints back byte for byte.
 2. **Time and commits.** Features 7 to 10, in the same order. *Gate:* all twelve intents have a passing check.
-3. **Holdouts and close.** A worker who has not seen the code writes checks in `holdout/` from the README and the intents. What they find is fixed. *Gate:* holdouts pass, `REPORT.md` is written.
+3. **The look.** ADR-003. The holdout checks and the ones for the exact colours are written first. A machine can check the colours, the marks and that plain output has none; only the owner can judge the rest. *Gate:* those checks pass, and a picture of each screen is looked at.
+4. **Holdouts and close.** A worker who has not seen the code writes checks in `holdout/` from the README and the intents. What they find is fixed. *Gate:* holdouts pass, `REPORT.md` is written.
 
 A phase is parked when its gate fails three times. A rule that both references contradict means the ADR is wrong, not the check.
