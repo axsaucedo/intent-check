@@ -20,7 +20,8 @@ HEAD = "| Id | What you can do, and why | How | Proof |\n|---|---|---|---|\n"
 # The machine is shared and slow at times, so this only stops a program that hangs.
 PATIENCE = 180
 # The owner's own git settings, such as signing, must not reach a throwaway repository.
-ENV = os.environ | {"PYTHONPATH": str(ROOT), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+# The clock is set far from UTC, or a time in the local zone would look right on a machine that is in UTC.
+ENV = os.environ | {"PYTHONPATH": str(ROOT), "TZ": "Asia/Kolkata", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 differences = []
 
 
