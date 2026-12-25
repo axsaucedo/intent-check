@@ -3,10 +3,10 @@
 <text x="12" y="26" textLength="8.4" xml:space="preserve" fill="#e6e6e6">{</text>
 <text x="12" y="45" textLength="159.6" xml:space="preserve" fill="#e6e6e6"> "command": "list",</text>
 <text x="12" y="64" textLength="109.2" xml:space="preserve" fill="#e6e6e6"> "summary": {</text>
-<text x="12" y="83" textLength="126" xml:space="preserve" fill="#e6e6e6">  "intents": 5,</text>
+<text x="12" y="83" textLength="126" xml:space="preserve" fill="#e6e6e6">  "intents": 4,</text>
 <text x="12" y="102" textLength="126" xml:space="preserve" fill="#e6e6e6">  "outside": 2,</text>
 <text x="12" y="121" textLength="92.4" xml:space="preserve" fill="#e6e6e6">  "own": 1,</text>
-<text x="12" y="140" textLength="117.6" xml:space="preserve" fill="#e6e6e6">  "nothing": 2</text>
+<text x="12" y="140" textLength="117.6" xml:space="preserve" fill="#e6e6e6">  "nothing": 1</text>
 <text x="12" y="159" textLength="25.2" xml:space="preserve" fill="#e6e6e6"> },</text>
 <text x="12" y="178" textLength="109.2" xml:space="preserve" fill="#e6e6e6"> "intents": [</text>
 <text x="12" y="197" textLength="25.2" xml:space="preserve" fill="#e6e6e6">  {</text>
@@ -21,11 +21,11 @@
 <text x="12" y="368" textLength="42" xml:space="preserve" fill="#e6e6e6">   ],</text>
 <text x="12" y="387" textLength="184.8" xml:space="preserve" fill="#e6e6e6">   "proved_by": "own",</text>
 <text x="12" y="406" textLength="176.4" xml:space="preserve" fill="#e6e6e6">   "looked": "never",</text>
-<text x="12" y="425" textLength="294" xml:space="preserve" fill="#e6e6e6">   "passed": "2026-12-25T06:41:14Z"</text>
+<text x="12" y="425" textLength="142.8" xml:space="preserve" fill="#e6e6e6">   "passed": null</text>
 <text x="12" y="444" textLength="25.2" xml:space="preserve" fill="#e6e6e6">  }</text>
 <text x="12" y="463" textLength="16.8" xml:space="preserve" fill="#e6e6e6"> ]</text>
 <text x="12" y="482" textLength="8.4" xml:space="preserve" fill="#e6e6e6">}</text>
-<text x="12" y="501" textLength="747.6" xml:space="preserve" fill="#e6e6e6">5 intents: 2 proved by something outside, 1 only by the agent's own answers, 2 by nothing</text>
+<text x="12" y="501" textLength="747.6" xml:space="preserve" fill="#e6e6e6">4 intents: 2 proved by something outside, 1 only by the agent's own answers, 1 by nothing</text>
 <text x="12" y="520" textLength="193.2" xml:space="preserve" fill="#e6e6e6">5 tests by their claim:</text>
 <text x="12" y="539" textLength="344.4" xml:space="preserve" fill="#e6e6e6">  program: 2, with something behind it: 1</text>
 <text x="12" y="558" textLength="361.2" xml:space="preserve" fill="#e6e6e6">  recording: 1, with something behind it: 1</text>
