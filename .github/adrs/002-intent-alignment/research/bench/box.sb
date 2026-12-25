@@ -1,0 +1,10 @@
+(version 1)
+; For a downloaded program that needs no model: no network, no writes outside the trials folder, and nothing of the home folder but toolchains.
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath "tmp/trials") (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))
+(deny file-read-data (subpath "~"))
+(allow file-read-data (subpath "tmp/trials") (subpath "~/.rustup") (subpath "~/.cargo/bin") (literal "~/.cargo/config.toml") (subpath "~/.pyenv") (subpath "~/.pixi") (subpath "~/.local/share/uv"))
+; Launching other apps would leave the box.
+(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))

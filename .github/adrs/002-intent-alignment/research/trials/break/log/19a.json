@@ -1,0 +1,32 @@
+{
+ "update_odd": [
+  true,
+  "",
+  7.3
+ ],
+ "update_prunes_nothing": [
+  true,
+  "",
+  7.2
+ ],
+ "new_stops": [
+  true,
+  "",
+  9.3
+ ],
+ "new_event": [
+  true,
+  "",
+  10.9
+ ],
+ "update_states": [
+  true,
+  "",
+  12.3
+ ],
+ "update_event": [
+  true,
+  "",
+  19.5
+ ]
+}

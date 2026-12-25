@@ -1,0 +1,9 @@
+ok   live      a partial clone fetches nothing, and what cannot be told is not finished  (partial_clone, 2.5 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+FAIL live      of the local main and that of origin the one that is ahead is asked  (main_ahead, 1.9 s)
+    line 327: AssertionError: local main lags
+    got  0
+    want 2
+
+1 checks, 1 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0

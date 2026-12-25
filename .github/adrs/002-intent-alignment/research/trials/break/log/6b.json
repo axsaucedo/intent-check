@@ -1,0 +1,12 @@
+{
+ "look_effects": [
+  false,
+  "line 1053: OSError: out of pty devices",
+  1.5
+ ],
+ "reftable": [
+  false,
+  "line 113: AssertionError: exit 1, not 0: b'{\"error\":\"w is not removed: its repository keeps refs in the reftable format, and from there a restore would not be exact. git worktree remove deletes it, without a trash\",\"finished\":[],\"kept\":[{\"ahead\":0,\"behind\":1,\"blockers\":[{\"kind\":\"recent\",\"names\":[\"its repository keeps refs in the reftable format, and from there a restore would not be exact\"]}],\"branch\":\"w\",\"busy\":[],\"changed\":0,\"committed\":1798220617,\"finished\":true,\"head\":\"ccdf86db5f6581bfb2b278368710a8ea682c39b5\",\"ignored\":0,\"main_check'",
+  2.6
+ ]
+}

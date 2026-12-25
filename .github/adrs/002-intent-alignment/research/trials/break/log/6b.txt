@@ -1,0 +1,8 @@
+FAIL published what remove, clean, trash and restore draw has the colours of the look, and none in a pipe  (look_effects, 1.4 s)
+    line 1053: OSError: out of pty devices
+
+1 checks, 1 failed, 1 s. Answers from: live 0, recorded 0, published 1, rule 0
+FAIL live      a repository with reftable is refused by remove, clean and land in plain words, and nothing changes  (reftable, 2.5 s)
+    line 113: AssertionError: exit 1, not 0: b'{"error":"w is not removed: its repository keeps refs in the reftable format, and from there a restore would not be exact. git worktree remove deletes it, without a trash","finished":[],"kept":[{"ahead":0,"behind":1,"blockers":[{"kind":"recent","names":["its repository keeps refs in the reftable format, and from there a restore would not be exact"]}],"branch":"w","busy":[],"changed":0,"committed":1798220617,"finished":true,"head":"ccdf86db5f6581bfb2b278368710a8ea682c39b5","ignored":0,"main_check' 
+
+1 checks, 1 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0

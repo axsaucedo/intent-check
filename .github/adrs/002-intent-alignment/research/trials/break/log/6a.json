@@ -1,0 +1,22 @@
+{
+ "look_effects": [
+  false,
+  "line 1053: OSError: out of pty devices",
+  1.3
+ ],
+ "reftable": [
+  true,
+  "",
+  2.3
+ ],
+ "screen_clean": [
+  false,
+  "line 38: OSError: out of pty devices",
+  3.2
+ ],
+ "clean": [
+  false,
+  "line 891: PermissionError: [Errno 1] Operation not permitted: '/bin/ps'",
+  6.4
+ ]
+}

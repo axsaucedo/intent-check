@@ -1,0 +1,13 @@
+scenarioKinds:
+  - id: primary
+    name: Primary
+    description: The usual way to the result.
+  - id: alternative
+    name: Alternative
+    description: Another supported way, or another supported result.
+  - id: validation
+    name: Validation
+    description: A request that is refused because of what was asked.
+  - id: edge
+    name: Edge
+    description: A conflict, an interruption or something outside that does not answer.

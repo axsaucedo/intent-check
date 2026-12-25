@@ -1,0 +1,22 @@
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Operation not permitted
+chdir: error retrieving current directory: getcwd: cannot access parent directories: Operation not permitted
+Found 60 mutants to test
+ok       Unmutated baseline in 9s build + 79s test
+MISSED   src/effects.rs:152:9: delete field time from struct Note expression in remove in 1s build + 78s test
+MISSED   src/effects.rs:153:9: delete field shared from struct Note expression in remove in 2s build + 77s test
+MISSED   src/effects.rs:260:58: replace && with || in put_back in 1s build + 75s test
+MISSED   src/effects.rs:269:73: replace | with ^ in put_back in 1s build + 77s test
+MISSED   src/effects.rs:281:30: replace && with || in put_back in 0s build + 83s test
+MISSED   src/effects.rs:281:36: replace == with != in put_back in 1s build + 81s test
+MISSED   src/effects.rs:295:84: replace && with || in put_back in 1s build + 75s test
+MISSED   src/effects.rs:295:95: replace || with && in put_back in 1s build + 77s test
+MISSED   src/effects.rs:305:64: replace || with && in put_back in 1s build + 88s test
+MISSED   src/effects.rs:362:19: delete field size from struct Trashed expression in list in 2s build + 84s test
+MISSED   src/facts.rs:396:26: delete field missed from struct Status expression in status in 2s build + 90s test
+MISSED   src/facts.rs:616:55: delete field status from struct File expression in changes in 1s build + 99s test
+MISSED   src/git.rs:194:27: delete field path from struct Note expression in Note::reason in 1s build + 85s test
+MISSED   src/mainline.rs:173:24: replace || with && in fetch in 1s build + 79s test
+MISSED   src/mainline.rs:173:78: replace || with && in fetch in 1s build + 103s test
+MISSED   src/screen.rs:464:27: delete field facts from struct Row expression in Screen::hear in 2s build + 80s test
+MISSED   src/screen.rs:464:34: delete field size from struct Row expression in Screen::hear in 1s build + 82s test
+60 mutants tested in 44m: 17 missed, 43 caught

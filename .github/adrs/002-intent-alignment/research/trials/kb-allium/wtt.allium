@@ -1,0 +1,2382 @@
+-- allium: 3
+-- wtt.allium
+--
+-- The kb program: knowledge bases (folders of Markdown pages, mostly in git),
+-- read, searched, checked and changed by people and by agents.
+--
+-- Scope: the whole program, distilled from its code (src/, README.md, tests/).
+-- Includes: registering bases, rules and their proposal, pages and links,
+--   checking, searching, writing (one commit or nothing), undo, notes, editor,
+--   repair after a kill, Joplin import and export, the browser, output.
+-- Excludes: vendor/, the build, the test harness (and its KB_PAUSE hook), and
+--   how git is called.
+--
+-- Reading guide:
+--   * After a `requires` stands how a failure ends:
+--       [wrong]   exit code 2, a wrong call or an error
+--       [refused] exit code 3, and nothing changed
+--   * A lower-case free-standing call is a black box function. All of them are
+--     defined in the glossary of black box functions, just before the rules.
+--   * "-- src:" names the code a rule was distilled from.
+
+------------------------------------------------------------
+-- External Entities
+------------------------------------------------------------
+
+-- Whoever calls the program. Nothing authenticates them.
+external entity Operator {
+    kind: person | agent
+    standing_folder: String              -- the folder they stand in
+    has_terminal: Boolean                -- input and output are both terminals
+}
+
+-- One git checkout. A linked worktree is a checkout of its own.
+external entity Repository {
+    top: String
+    shared_store: String                 -- the same for all worktrees of one repository
+    branch: String?                      -- absent when HEAD is detached
+    head: Commit?                        -- absent before the first commit
+    is_shallow: Boolean
+    has_remote: Boolean
+    operation_in_progress: GitOperation?
+}
+
+external entity Commit {
+    repository: Repository
+    hash: String
+    date: Timestamp
+    author: String
+    subject: String
+}
+
+-- A folder with Joplin's database.sqlite. It is only read, and Joplin is never started.
+external entity JoplinProfile {
+    folder: String
+    has_database: Boolean
+    is_write_ahead: Boolean              -- reading it would leave files beside it
+    has_unfinished_write: Boolean        -- Joplin died in the middle of a write
+    is_schema_known: Boolean             -- every table and column that kb asks for is there
+    attachments: Integer
+    tag_links: Integer                   -- tags on notes, not distinct tags
+
+    notes: Set<JoplinNote> with profile = this
+    notebooks: Set<JoplinNotebook> with profile = this
+}
+
+external entity JoplinNotebook {
+    profile: JoplinProfile
+    parent: JoplinNotebook?
+    title: String
+    is_trashed: Boolean
+    is_encrypted: Boolean
+}
+
+external entity JoplinNote {
+    profile: JoplinProfile
+    joplin_id: String
+    notebook: JoplinNotebook?            -- absent when it names one that does not exist
+    title: String                        -- may hold line breaks
+    body: String
+    created_at: Timestamp
+    updated_at: Timestamp
+    is_todo: Boolean
+    due_at: Timestamp?
+    done_at: Timestamp?
+    author: String?
+    source_url: String?
+    markup: Integer                      -- 1 is Markdown, 2 is HTML
+    is_encrypted: Boolean
+    is_conflict: Boolean
+    is_trashed: Boolean
+    was_exported_by_kb: Boolean
+    has_coordinates: Boolean
+}
+
+------------------------------------------------------------
+-- Value Types
+------------------------------------------------------------
+
+-- What kb.toml may hold. A rule that is left out is not checked. An unknown key
+-- is an error, so that a typo cannot switch a check off.
+value Rules {
+    links: LinkStyle?                    -- markdown when left out
+    index: String?                       -- path of the index page
+    complete: Completeness?
+    log: String?                         -- path of the log, which may only grow
+    log_since: String?                   -- the commit from which the log is held to that
+    grades: List<String>?                -- the words that say how something is known
+}
+
+-- One line that changes in a file which others may have changed too.
+value LineEdit {
+    path: String
+    was: String?                         -- the line it replaces; absent: a line is added
+    line: String?                        -- the new line; absent: the old one is removed
+    behind: String?                      -- a new line goes after the last line like this, else to the end
+    day: String?                         -- only for the log: today, on the writer's clock
+}
+
+value SearchLine {
+    line: Integer
+    text: String
+}
+
+-- What stands behind a proposal, for the person who accepts it.
+value ProposalCounts {
+    pages: Integer
+    markdown_links: Integer              -- links that lead somewhere, by the style they are written in
+    no_extension_links: Integer
+    wiki_links: Integer
+    broken_links: Integer
+    not_listed: Integer?                 -- with an index only
+    not_reached: Integer?                -- with an index only
+    log_days: Integer?                   -- with a log only
+    log_lines_lost: Integer?             -- with a log in git only
+}
+
+-- Something in an import or export for a person to look at.
+value ExchangeReport {
+    page: String?
+    note: String?                        -- the id of a note that was left out
+    message: String
+}
+
+-- A place in the browser to come back to.
+value Position {
+    base_name: String
+    folder: String                       -- empty for the whole base
+    page_path: String?
+    focus: Column
+    reading_line: Integer
+    link: Integer?
+}
+
+-- A row of the browser's second column.
+value ListRow {
+    base: KnowledgeBase
+    path: String
+    title: String                        -- for a finding "FILE:LINE MESSAGE"
+    side: String                         -- a date, the name of a base, "line N", or nothing
+    line: Integer                        -- 0 for the top of the page
+    severity: Severity?                  -- for a finding
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum LinkStyle { markdown | `no-extension` | wiki }
+
+-- listed: the index itself links to every page. reached: some way of links leads there.
+enum Completeness { listed | reached }
+
+enum LinkDestination { away | file | folder | nowhere }
+
+enum GitOperation { rebase | merge | cherry_pick | revert }
+
+enum Severity { error | note }
+
+enum FindingRule {
+    `broken-link` | `log-rewritten` | `not-listed` | `not-reached`
+    | `no-links-to` | ungraded | `not-text` | `not-checked`
+}
+
+-- Exit codes 0, 1, 2 and 3 in this order.
+enum ExitCode { done | finding_or_no_result | wrong_call_or_error | refused_nothing_changed }
+
+enum WriteVerb { write | note | edit | take_back | add_rules | import_notes }
+
+-- What became of a note of Joplin. Each note has exactly one.
+enum NoteOutcome {
+    new | changed | same | ours | both | uncommitted | deleted
+    | trash | conflict | encrypted | no_notebook | from_kb
+}
+
+enum Column { bases | pages | page }
+
+enum ListKind { folder | search | backlinks | findings }
+
+enum BrowserQuestion { none | thought | log_line }
+
+enum MessageTone { quiet | note | error | good }
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+-- One entry of the user's config: a registered base.
+entity BaseEntry {
+    name: String
+    folder: String
+    takes_notes: Boolean
+    stored_rules: Rules?                 -- absent when the rules stood in the folder's own kb.toml
+}
+
+-- A base as one call sees it. Not stored.
+entity KnowledgeBase {
+    name: String
+    folder: String
+    entry: BaseEntry?                    -- absent for a folder with kb.toml that nobody registered
+    rules: Rules
+    owns_rules: Boolean                  -- its own kb.toml holds the rules
+    repository: Repository?              -- absent outside git, and when git ignores the folder
+
+    -- The checkout the caller stands in, when its branch does not have this base.
+    -- The name then means the registered folder, and only for reading.
+    lacking_checkout: Repository?
+
+    pages: Set<Page> with base = this
+
+    link_style: rules.links ?? markdown
+    may_be_written: owns_rules and repository != null and lacking_checkout = null
+}
+
+entity Page {
+    base: KnowledgeBase
+    path: String                         -- from the folder of the base, ends with .md
+    title: String                        -- page_title(this)
+    text: String
+    version: String                      -- git's id of the exact bytes on disk
+    updated: String?                     -- "updated" of the front matter, if it begins with a digit
+    joplin_id: String?                   -- "joplin_id" of the front matter
+    unreadable_because: String?
+    is_archived: Boolean                 -- lies in archive/ at the top of the base
+
+    links: Set<Link> with page = this
+    incoming: Set<Link> with target_page = this
+
+    is_index: path = base.rules.index
+    is_log: path = base.rules.log
+    is_special: is_index or is_log
+}
+
+entity Link {
+    page: Page
+    target: String                       -- as written
+    line: Integer
+    is_wiki: Boolean
+    is_image: Boolean
+    is_listed: Boolean                   -- stands in a list item or a table row
+    destination: LinkDestination
+    target_page: Page?                   -- a folder stands for the index.md, else README.md, in it
+
+    leads_to_other_page: target_page != null and target_page != page
+}
+
+entity Finding {
+    base: KnowledgeBase
+    file: String
+    line: Integer
+    rule: FindingRule
+    message: String
+
+    severity: if rule in {`broken-link`, `log-rewritten`}: error else: note
+}
+
+entity SearchHit {
+    page: Page
+    lines: List<SearchLine>              -- the first line for each word, once each, by line number
+    is_named: Boolean                    -- the file name alone holds every word
+}
+
+-- One attempt to change a checkout. It ends as one commit or as nothing.
+entity Write {
+    repository: Repository
+    base: KnowledgeBase
+    subject: String                      -- the page or file it is about, BASE/PATH
+    verb: WriteVerb
+    message: String                      -- commit_message(...)
+    line_edits: List<LineEdit>           -- index line and log line
+    built_on: Commit?                    -- the head it was planned from
+    is_killed: Boolean                   -- the program died before the end, or could not put the files in place
+    refusal: String? when status = refused
+    commit: Commit when status = branch_moved | landed | superseded
+
+    status: preparing | branch_moved | landed | nothing_to_commit | refused | discarded | superseded
+
+    changes: Set<FileChange> with write = this
+
+    all_files_free: changes.all(c => c.is_free)
+
+    transitions status {
+        preparing -> branch_moved        -- the commit is on the branch, files may still lag
+        preparing -> nothing_to_commit
+        preparing -> refused
+        preparing -> discarded           -- killed before the branch moved
+        branch_moved -> landed           -- files and staging area followed
+        branch_moved -> superseded       -- killed, and a later commit took it out before the repair
+        terminal: landed, nothing_to_commit, refused, discarded, superseded
+    }
+}
+
+-- A whole file that a write replaces, adds or removes.
+entity FileChange {
+    write: Write
+    path: String
+    read_version: String?                -- what the writer read; absent: it must not be there
+    new_text: String?                    -- absent: the file is removed
+    is_saved_by_editor: Boolean          -- the new text is on disk already
+    restores_executable: Boolean         -- all other files keep the mode they have
+
+    -- The state when the write is built:
+    committed_version: String?
+    staged_version: String?
+    disk_version: String?
+    differs_from_staged: Boolean         -- git diff names it; never asked for a file saved by the editor
+
+    is_taken: not is_saved_by_editor and read_version = null and disk_version != null
+    has_uncommitted_changes:
+        committed_version != staged_version
+        or differs_from_staged
+        or (disk_version = null and committed_version != null)
+    was_never_committed: committed_version = null and disk_version != null
+    is_outdated: not is_saved_by_editor and read_version != disk_version
+    is_free: not (is_taken or has_uncommitted_changes or was_never_committed or is_outdated)
+}
+
+-- A page in the person's editor.
+entity Draft {
+    page: Page
+    session: Session?             -- absent for the command `kb edit`
+    text_before: String
+    committed_before: String?            -- version of the page in HEAD when it was opened
+    was_dirty: Boolean                   -- uncommitted, untracked or ignored when opened, or not in git
+    text_after: String? when status = saved | committed | kept_on_disk
+    reason: String? when status = kept_on_disk
+
+    status: open | saved | committed | kept_on_disk | failed
+
+    transitions status {
+        open -> saved
+        open -> failed
+        saved -> committed
+        saved -> kept_on_disk
+        terminal: committed, kept_on_disk, failed
+    }
+}
+
+entity ImportRun {
+    caller: Operator
+    base: KnowledgeBase
+    profile: JoplinProfile
+    write: Write                         -- all pages land in one commit, or none
+    takes_exported: Boolean
+    reports: List<ExchangeReport>
+
+    outcomes: Set<ImportedNote> with run = this
+    differing: outcomes where matches_note = false
+}
+
+entity ImportedNote {
+    run: ImportRun
+    note: JoplinNote
+    outcome: NoteOutcome
+    written_path: String?                -- the page that now holds Joplin's version
+    matches_note: Boolean?               -- read back after landing, only with a written_path
+}
+
+entity ExportRun {
+    base: KnowledgeBase
+    root_notebook: String                -- "From kb YYYY-MM-DD HHMMSS"
+    folder: String?                      -- absent when there was nothing to export
+    unchanged: Integer                   -- left out by --changed
+    versions: Integer                    -- Joplin's versions beside a page, left out
+    reports: List<ExchangeReport>
+
+    notes: Set<ExportedNote> with run = this
+}
+
+entity ExportedNote {
+    run: ExportRun
+    page: Page
+    export_id: String                    -- made from the path, never the joplin_id
+    notebook: List<String>               -- begins with root_notebook
+    title: String
+    body: String
+    created_at: Timestamp
+    updated_at: Timestamp
+    is_todo: Boolean
+    due_at: Timestamp?
+    done_at: Timestamp?
+    author: String?
+    source_url: String?
+    markup: Integer?
+}
+
+-- One run of the browser, from its start to its end.
+entity Session {
+    person: Operator
+    status: open | in_editor | closed
+    is_help_open: Boolean                -- the list of keys, over everything
+    question: BrowserQuestion            -- lies over whatever list is open
+    answer: String                       -- what is typed to the question
+    ready_line: String?                  -- the log line that a bare Enter takes
+    draft: Draft?                        -- the edit the log line is for
+
+    focus: Column
+    bases: List<KnowledgeBase>           -- the registered ones in the order of the config, then an unregistered one stood in
+    chosen_base: KnowledgeBase?
+    chosen_folder: String                -- empty for the whole base
+
+    list_kind: ListKind                  -- search as long as search words are typed
+    rows: List<ListRow>
+    chosen_row: Integer
+    search_text: String
+    searches_all_bases: Boolean
+    origin: Position?                    -- the place before the first list was opened
+
+    page: Page?
+    reading_line: Integer
+    link: Integer?                       -- the chosen link
+    match: Integer?                      -- the chosen match of a search
+    match_words: List<String>            -- marked in the page
+    back: List<Position>
+
+    message: String?
+    message_tone: MessageTone
+    read_at: Timestamp
+
+    takes_commands: status = open and question = none and list_kind != search and not is_help_open
+    is_searching: status = open and question = none and list_kind = search
+
+    transitions status {
+        open -> in_editor
+        in_editor -> open
+        open -> closed
+        in_editor -> closed
+        terminal: closed
+    }
+
+    invariant ReadyLineForTheLog {
+        question = log_line implies (ready_line != null and draft != null)
+    }
+
+    invariant ListsHaveAnOrigin {
+        (list_kind != folder and chosen_base != null) implies origin != null
+    }
+}
+
+-- Where the browser last ended, kept beside the config. There is at most one.
+entity LastPlace {
+    page_id: String                      -- BASE/PATH
+    line: Integer
+    focus: Column
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- Writing
+    write_lock_wait: Duration = 60.seconds           -- for another kb write in this checkout
+    staging_lock_wait: Duration = 5.seconds          -- for git's own lock
+    max_landing_attempts: Integer = 8                -- when the branch keeps moving
+
+    -- Pages and notes
+    max_slug_bytes: Integer = 100
+    max_note_title_characters: Integer = 100
+    reserved_note_names: Set<String> = { "index.md", "log.md", "readme.md", "agents.md", "claude.md" }
+
+    -- Proposing rules
+    min_dated_headings: Integer = 2                  -- fewer make no log
+    min_pages_with_grade: Integer = 2                -- pages other than the index that use the word
+    short_commit_length: Integer = 12
+
+    -- Joplin
+    joplin_lock_wait: Duration = 10.seconds          -- while Joplin itself writes
+    max_path_bytes: Integer = 1023                   -- of a full path on macOS
+    path_reserve_bytes: Integer = 10                 -- for the names a file has while it is written
+    joplin_seen_digits: Integer = 16
+    short_id_digits: Integer = 8                     -- added to a name that is taken
+
+    -- Browser and output
+    default_width: Integer = 80                      -- when the terminal tells none
+    prose_measure: Integer = 100                     -- the widest prose
+    three_columns_from: Integer = 100
+    pages_beside_page_from: Integer = 64
+    bases_beside_pages_from: Integer = 48            -- with the focus on the bases
+}
+
+------------------------------------------------------------
+-- Black box functions
+------------------------------------------------------------
+
+-- Which base is meant
+--
+-- entry_view(entry, caller): the KnowledgeBase that a registered name means for
+--   someone who stands there. If the caller stands in another worktree of the
+--   same repository, it is the same path in that worktree, provided that the
+--   folder is there and has a kb.toml or the entry has stored rules. If not, it
+--   is the registered folder with lacking_checkout set. Rules come from kb.toml,
+--   else from the entry. Null when the base cannot be read; load_problem says why.
+-- base_here(caller): the base that holds the standing folder. The nearest folder
+--   upwards with a kb.toml, not looking above the top of the checkout, else the
+--   deepest registered base that holds it. An unregistered one is named after
+--   its folder, with -2, -3 and so on where a name is taken. Null if there is none.
+-- base_named(caller, word): a registered base with this name, else base_here if it
+--   has this name, else the base that holds the folder `word`. Else null.
+-- load_problem(folder, stored_rules): null, or why a base cannot be read:
+--   the folder is gone; there is neither a kb.toml nor stored rules; TOML or
+--   unknown keys (with the line); the index is no page of the base; the log is no
+--   file of the base and never was in HEAD's history; the log lies outside;
+--   `complete` without index; `log_since` without log, or a commit that git does
+--   not know (not judged in a shallow clone); grades empty or with an empty word.
+--
+-- Which page is meant
+--
+-- page_named(caller, word): `word` as BASE/PATH, or as a path in base_here, from the
+--   standing folder, else from the top of the base. Each is tried as written and
+--   with .md added. If several pages fit, the one whose full BASE/PATH is `word`
+--   wins. Null if none fits or the word stays ambiguous.
+-- known_page(caller, word): the same, and by its full name also a page that is gone
+--   from disk and once stood in HEAD's history.
+-- free_page(caller, word): the base and path for a new page, .md added if missing.
+-- free_page_problem(caller, word): null, or: it lies in no base [wrong]; a part of the
+--   path is empty, begins with a dot or has a control character [wrong]; a parent is no
+--   folder of exactly this name [refused]; a file of this name in any letter case is
+--   there [refused]; git ignores it [refused].
+--
+-- What a page is
+--
+-- page_files(folder): in git the tracked files and the untracked ones that are not
+--   ignored; outside git, or if git ignores the folder, all files on disk. Of these,
+--   the plain files (no symbolic links) that end with .md, with no part of the path
+--   beginning with a dot, and that do not lie behind a link out of the base.
+-- page_title(page): `title` of the front matter, else the first heading of level 1,
+--   else the file name without .md.
+-- resolve(link): away for a web address, a mail or an existing file outside the base;
+--   file or folder for what is there under exactly that name, letter case included,
+--   with a leading / meaning the top of the base; nowhere for all else. An empty path
+--   is the page itself. ":/ID" is the page with that joplin_id. In the no-extension
+--   style a target may leave out .md. A wiki target is, in any letter case, the
+--   end of a path from a folder boundary, with .md first; the fewest folders win,
+--   then the shortest.
+-- slug(title): lower case, runs of anything but letters and digits become one "-",
+--   none at the ends, at most config.max_slug_bytes; "untitled" if nothing is left.
+--
+-- Checking and searching
+--
+-- led_to(index, completeness): for `listed` the pages the index links to; for
+--   `reached` all pages that a way of links from the index leads to.
+-- misses_grade(page, words): some paragraph, list item or table row states a number,
+--   not counting web addresses, dates and years 1900-2099, and nowhere on the page is
+--   a grade word marked as one: at the start of bold or code text, before a colon,
+--   in brackets, or first in a table cell; in any letter case.
+-- lost_log_lines(base): the lines that some version of the log in HEAD's history held,
+--   from its first level-2 heading on, and that the log on disk no longer has in the
+--   same order. Empty lines and space at the ends do not count. Renames are followed.
+--   Lines put back clear it. With log_since only what was there at that commit and
+--   after it counts.
+-- first_lines(page, words): for each word the first line that holds it, in any letter
+--   case; null if a word is neither in the text nor in the file name.
+--
+-- Proposing rules
+--
+-- propose_rules(folder):
+--   links: the style most working links are written in; markdown on a tie.
+--   index: index.md or README.md at the top that links to some page; the one that
+--     links to more, index.md on a tie. With it complete = reached.
+--   log: a page at the top, not the index, where at least config.min_dated_headings
+--     and more than half of the level-2 headings begin with a date; the one with most.
+--   log_since: only if a commit has lost log lines: the first commit after which the
+--     log only grew.
+--   grades: bold or bracketed code words that the index gives where it speaks of
+--     grades, confidence or "how we know", in use on config.min_pages_with_grade pages.
+-- proposal_counts(folder, rules): the ProposalCounts.
+--
+-- Writing
+--
+-- index_line_of(base, page): the committed line of the index that belongs to a page:
+--   the first list item or table row with a link to it, else the first line with one.
+-- index_line_is_dirty(base, page): it differs in the staging area or on disk.
+-- last_index_line_beside(base, path): the last index line with a link to a page in the
+--   same folder.
+-- leads_to(line, base, path): the line has a link that leads to that page.
+-- commit_message(verb, path, commit?): "docs: write PATH", "docs: note PATH",
+--   "docs: edit PATH", "docs: take back COMMIT in PATH", or "docs: add the rules of
+--   this knowledge base".
+-- changes_beyond_log(write): the commit would change more than the log.
+-- has_moved_since_build(write): HEAD is no longer write.built_on, or somebody changed
+--   the staging area while the commit was built.
+-- landing_refusal(write): the first condition of LandWrite marked [refused] that fails,
+--   in words, else null.
+-- attempts(write): how often it was planned so far.
+-- hook_objection(write): null, or: pre-commit or commit-msg failed, or the pre-commit
+--   hook changed what would be committed.
+-- still_in_head(write): HEAD descends from the commit, and at least one of its files
+--   is there as the write left it.
+-- text_at(commit, path), text_before(commit, path): the text in a commit and in its
+--   first parent; null if the file was not there.
+-- git_command_for(draft): a git command that commits this page and nothing else. Null if
+--   nothing was saved, if the base is not in git, or if somebody has committed the page
+--   meanwhile, since it would take their text out.
+--
+-- Import from Joplin
+--
+-- left_out_reason(note): null, or the first that holds: encrypted, conflict, trash for
+--   the note itself; then, going up its notebooks, no_notebook (missing, or a cycle),
+--   trash or encrypted for the first notebook that has it.
+-- seen(x): a fingerprint of a note, or of a page as its front matter and body read,
+--   with config.joplin_seen_digits. A person's own front matter lines do not count.
+-- joplin_seen(page): the fingerprint of Joplin's version that the page stands on.
+-- page_of(note, base): the page with its joplin_id. Of two the first by path counts, and
+--   the other is reported and left alone. An id that is not 32 hex digits is reported,
+--   and the note counts as one without a page.
+-- known_versions(note, base): the fingerprints of all versions that this base had and
+--   deleted, by HEAD's history or by a page missing on disk, and of Joplin's versions
+--   that lie beside a page.
+-- differ_only_in_updated(page, note): equal but for the `updated` time.
+-- import_path(note): the slugs of its notebooks as folders, in archive/ if it is a to-do
+--   that is done, then slug(title).md. If that is taken or reserved, first with the first
+--   config.short_id_digits of the id behind it, then with the whole id. Taken is what is
+--   on disk, in HEAD or given in this run, whatever the letter case or Unicode form.
+-- plain_path(note): the same without a look at what is taken.
+-- beside_path(path, note): NAME.joplin-FINGERPRINT.md in the same folder, the
+--   fingerprint cut to config.short_id_digits if that is free.
+-- has_moved_only_in_joplin(note, page): the page still lies in the folder that its front
+--   matter gives, and the note's notebooks now give another.
+-- import_text(note, page?): front matter with title, created, updated, and where they
+--   say something todo, due, done, author, source and markup; then notebook, joplin_id
+--   and joplin_seen, then the person's own lines of the page if there is one. Below it the
+--   body, byte for byte. No link is rewritten, ":/ID" leads to the page with that id.
+-- version_text(note): the same with joplin_version_of in place of joplin_id.
+-- has_unsound_value(profile): some note or notebook, also one that would be left out, has
+--   a text that is not UTF-8 or a number that is none.
+-- has_unplaceable_note(profile, base): a new page needs a folder where a file stands,
+--   would have too long a path (config.max_path_bytes less config.path_reserve_bytes), or
+--   finds no free name.
+-- says_the_same(run, imported): body, title, author, source, times, to-do, markup,
+--   notebooks and id of the page, on disk and in the commit, are those of the note.
+--
+-- Export to Joplin
+--
+-- is_joplin_version(page): it has a joplin_version_of.
+-- is_unchanged_import(page): it came from Joplin, and seen(page) = joplin_seen(page).
+-- export_id(path): made from the path only, so it is the same in each export.
+-- export_title(page): the exact title of an imported page, else the one kb shows.
+-- export_notebook(page, root): root, then the notebooks of the front matter if the page
+--   still lies in their folder; else those that all imported pages of that folder agree
+--   on; else the names of the folders. archive is never a notebook.
+-- relinked_body(page): the body without front matter. Inline links, images and link
+--   definitions that lead to an exported page become ":/EXPORT_ID" and keep their anchor.
+--   In HTML only ":/ID" is changed. Wiki links stay as text.
+-- front_time, front_text, front_number, front_is(page, key): from the front matter.
+-- export_losses(base, chosen): what is reported: pages that are not UTF-8, front matter
+--   that cannot be read or has no place in Joplin, links to what is not exported, wiki
+--   links, relative links in HTML, a backslash before a line break in a title, and files
+--   that are no pages.
+--
+-- Browser
+--
+-- folder_rows(base, folder): the pages in or below the folder, archived ones only in a
+--   folder of the archive; by `updated` as text, newest first, those without it last,
+--   ties by path.
+-- search_rows(bases, words): as FindWords, for the words typed; a "quoted phrase" is one.
+-- backlink_rows(page): one for each line of another page that links to it.
+-- finding_rows(base): the findings of CheckBases, in its order.
+-- line_to_show(session): the top for a folder; the first match for a search; the line of
+--   the row for backlinks and findings.
+-- stepped(chosen, session, direction): the next or previous one, going round. The first
+--   is the first in view or below, backwards the last in view or above.
+-- heading_line(page, target): the line of the heading that the anchor names, else the top.
+-- same_place(old, new, line): the nearest line with the same text as the first line in
+--   view, else the same number.
+-- position_of(session): where the reader is now.
+--
+-- All other functions do what their name says.
+
+------------------------------------------------------------
+-- Rules: registering bases
+------------------------------------------------------------
+
+rule AddBase {
+    when: AddBase(caller, path, name?, accepts, writes_own_rules, becomes_notes_base)
+
+    let folder = real_folder(caller, path)
+    let known = BaseEntry{folder: folder}
+    let has_own = has_rules_file(folder)
+    let is_settled = has_own or known?.stored_rules != null
+    let is_accepted = is_settled or accepts
+    let chosen_name = name ?? known?.name ?? folder_name(folder)
+    let rules = effective_rules(folder, known?.stored_rules)      -- else propose_rules(folder)
+    let writes_rules = writes_own_rules and not has_own
+
+    requires: folder != null                                      -- [wrong]
+    requires: writes_own_rules implies (accepts or has_own)       -- [wrong] look at the proposal first
+    requires: is_good_base_name(chosen_name)                      -- [wrong] not empty, ".", "..", no "/" or control character
+    requires: is_settled implies load_problem(folder, known?.stored_rules) = null   -- [wrong]
+    requires: is_accepted implies not BaseEntry.any(e => e.name = chosen_name and e.folder != folder)   -- [refused]
+    requires: (is_accepted and writes_rules) implies repository_of(folder) != null  -- [refused]
+
+    ensures:
+        if is_accepted:
+            if becomes_notes_base:
+                for e in BaseEntry:
+                    if e.folder != folder:
+                        e.takes_notes = false
+            if writes_rules:
+                OwnRulesWritten(folder, chosen_name, rules)
+            -- Registered only after kb.toml has landed.
+            BaseRegistered(
+                folder: folder,
+                name: chosen_name,
+                takes_notes: becomes_notes_base or (known?.takes_notes ?? false),
+                stored_rules: if has_own: known?.stored_rules else if writes_rules: null else: rules
+            )
+        ProposalShown(caller, folder, chosen_name, rules, proposal_counts(folder, rules), is_accepted)
+        if is_accepted and becomes_notes_base and not has_own and not writes_rules:
+            CallerInformed(caller, "kb writes only into a base with its own kb.toml")
+
+    @guidance
+        -- A folder that has rules already is registered without --accept.
+        -- Without --accept a folder without rules only gets a proposal, and
+        -- nothing changes. The files of the folder are left alone, but for
+        -- the kb.toml that --own asks for.
+    -- src: add.rs:45, change.rs:479
+}
+
+rule RegisterBase {
+    when: BaseRegistered(folder, name, takes_notes, stored_rules?)
+    let entry = BaseEntry{folder: folder}
+    ensures:
+        if exists entry:
+            entry.name = name
+            entry.takes_notes = takes_notes
+            entry.stored_rules = stored_rules
+        else:
+            BaseEntry.created(name: name, folder: folder, takes_notes: takes_notes, stored_rules: stored_rules)
+    -- src: add.rs:79
+}
+
+rule WriteOwnRules {
+    when: OwnRulesWritten(folder, name, rules)
+    let base = base_at(folder, name, rules)
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: name + "/kb.toml", verb: add_rules,
+            message: commit_message(add_rules, "kb.toml", null), line_edits: [],
+            built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        FileChange.created(write: write, path: "kb.toml", read_version: null, new_text: as_toml(rules),
+            is_saved_by_editor: false, restores_executable: false)
+        LandingStarts(write)
+    -- src: change.rs:479
+}
+
+rule RemoveBase {
+    when: RemoveBase(caller, word)
+    -- By its name, else by its folder.
+    let entry = BaseEntry{name: word} ?? BaseEntry{folder: real_folder(caller, word)}
+    requires: exists entry                                        -- [wrong]
+    ensures: not exists entry
+    ensures: CallerInformed(caller, "its folder is as it was")
+    -- src: main.rs:278
+}
+
+rule ListBases {
+    when: ListBases(caller)
+    ensures:
+        for entry in BaseEntry:
+            -- A base that cannot be read is still listed, without rules and as
+            -- not writable, and its problem goes to standard error.
+            BaseShown(caller, entry, entry_view(entry, caller)?.rules, entry_view(entry, caller)?.owns_rules ?? false)
+    ensures: CommandEnded(caller, done)
+    -- src: main.rs:266
+}
+
+------------------------------------------------------------
+-- Rules: reading
+------------------------------------------------------------
+
+-- `check`, `pages` and `find` cover the named bases, or all registered ones, each
+-- folder once. bases_covered(caller, words) gives those that can be read, and
+-- bases_failed(caller, words) those that cannot. The others still answer, and the
+-- exit code is then 2. If all fail, nothing goes to standard output.
+
+rule ListPages {
+    when: ListPages(caller, words, with_archived)
+    requires: words.all(w => base_named(caller, w) != null)       -- [wrong]
+    let bases = bases_covered(caller, words)
+    ensures:
+        for base in bases:
+            for page in base.pages:
+                -- JSON has every page and marks the archived ones. A person gets
+                -- them only on request, else the number of those left out.
+                PageListed(caller, page)
+    ensures: CommandEnded(caller, if bases_failed(caller, words).count > 0: wrong_call_or_error else: done)
+    -- src: main.rs:309, out.rs:361
+}
+
+rule ShowPage {
+    when: ShowPage(caller, word)
+    let page = page_named(caller, word)
+    requires: page != null                                        -- [wrong]
+    requires: page.unreadable_because = null                      -- [wrong]
+    ensures: PageShown(
+        caller: caller,
+        page: page,
+        text: page.text,
+        version: page.version,
+        links: page.links,
+        backlinks: page.incoming where page != target_page        -- not those from itself, one for each line
+    )
+    -- src: main.rs:319, pages.rs:537
+}
+
+rule CheckBases {
+    when: CheckBases(caller, words)
+    requires: words.all(w => base_named(caller, w) != null)       -- [wrong]
+    let bases = bases_covered(caller, words)
+    ensures:
+        for base in bases:
+            BaseChecked(caller, base)
+    ensures: CommandEnded(
+        caller,
+        if bases_failed(caller, words).count > 0: wrong_call_or_error
+        else if bases.any(b => findings_of(b).any(f => f.severity = error)): finding_or_no_result
+        else: done
+    )
+    -- src: main.rs:325
+}
+
+-- Findings are shown errors first, then by file and line. They speak of the shape of
+-- the pages and never of whether a claim is true.
+
+rule FindUnreadableText {
+    when: BaseChecked(_, base)
+    for page in base.pages:
+        ensures:
+            if page.unreadable_because != null:
+                Finding.created(base: base, file: page.path, line: 1, rule: `not-checked`, message: page.unreadable_because)
+            else if not is_utf8(page):
+                Finding.created(base: base, file: page.path, line: 1, rule: `not-text`, message: first_bad_line(page))
+    -- src: check.rs:83
+}
+
+rule FindBrokenLinks {
+    when: BaseChecked(_, base)
+    for page in base.pages:
+        for link in page.links where destination = nowhere:
+            ensures: Finding.created(base: base, file: page.path, line: link.line, rule: `broken-link`, message: link.target)
+    -- src: check.rs:90
+}
+
+rule FindIncompleteIndex {
+    when: BaseChecked(_, base)
+    requires: base.rules.index != null
+    let index = Page{base: base, path: base.rules.index}
+    for page in base.pages where not is_special:
+        ensures:
+            if base.rules.complete = listed and page not in led_to(index, listed):
+                Finding.created(base: base, file: page.path, line: 1, rule: `not-listed`, message: base.rules.index)
+            if base.rules.complete = reached and page not in led_to(index, reached):
+                Finding.created(base: base, file: page.path, line: 1, rule: `not-reached`, message: base.rules.index)
+            if not page.incoming.any(l => l.leads_to_other_page):
+                Finding.created(base: base, file: page.path, line: 1, rule: `no-links-to`, message: base.rules.index)
+    -- src: check.rs:95
+}
+
+rule FindUngradedPages {
+    when: BaseChecked(_, base)
+    requires: base.rules.grades != null
+    for page in base.pages where not is_special:
+        requires: misses_grade(page, base.rules.grades)
+        ensures: Finding.created(base: base, file: page.path, line: 1, rule: ungraded, message: "states a number and has no grade")
+    -- src: check.rs:110
+}
+
+rule FindRewrittenLog {
+    when: BaseChecked(_, base)
+    requires: base.rules.log != null
+    let can_judge = base.repository != null and not (base.repository.is_shallow and since_is_missing(base))
+    ensures:
+        if base.repository = null or base.repository.is_shallow:
+            Finding.created(base: base, file: base.rules.log, line: 1, rule: `not-checked`, message: "nobody can say whether the log only grew")
+        if can_judge and lost_log_lines(base).count > 0:
+            -- The message counts the lines, names the commits that lost them, and gives the first.
+            Finding.created(base: base, file: base.rules.log, line: 1, rule: `log-rewritten`, message: loss_report(base))
+
+    @guidance
+        -- One finding for a log, however many lines it lost. A change that is
+        -- not committed counts too. A deleted log is a finding and no bad rule.
+    -- src: check.rs:123, log.rs:107
+}
+
+rule FindWords {
+    when: FindWords(caller, words, base_word?)
+    let scope = if base_word = null: [] else: [base_word]
+    let bases = bases_covered(caller, scope)
+    requires: words.count > 0                                     -- [wrong]
+    requires: words.all(w => is_one_line(w))                      -- [wrong] not empty, no line break
+    requires: base_word != null implies base_named(caller, base_word) != null   -- [wrong]
+    ensures:
+        for base in bases:
+            for page in base.pages:
+                if first_lines(page, words) != null:
+                    -- Archived pages count too. Hits whose file name holds every word come first.
+                    SearchHit.created(page: page, lines: first_lines(page, words), is_named: name_holds_all(page, words))
+    ensures: CommandEnded(
+        caller,
+        if bases_failed(caller, scope).count > 0 or some_page_unreadable(bases): wrong_call_or_error
+        else if bases.all(b => b.pages.all(p => first_lines(p, words) = null)): finding_or_no_result
+        else: done
+    )
+    -- src: find.rs:37
+}
+
+rule ShowHistory {
+    when: ShowHistory(caller, word)
+    let page = known_page(caller, word)
+    requires: page != null                                        -- [wrong]
+    requires: page.base.repository != null                        -- [refused]
+    ensures: HistoryShown(caller, page, commits_touching(page))   -- newest first; may be empty
+    -- src: change.rs:180
+}
+
+rule ShowDiff {
+    when: ShowDiff(caller, word, commit_word?)
+    let page = known_page(caller, word)
+    let commit = if commit_word = null: commits_touching(page).first else: commit_named(page.base, commit_word)
+    let has_open_change = commit_word = null and uncommitted_change(page) != null   -- an untracked page counts whole
+    requires: page != null                                        -- [wrong]
+    requires: page.base.repository != null                        -- [refused]
+    requires: has_open_change or commit != null                   -- [wrong]
+    requires: has_open_change or change_in(commit, page) != null  -- [wrong] it did not touch the page
+    ensures:
+        if has_open_change:
+            DiffShown(caller, page, null, uncommitted_change(page))
+        else:
+            DiffShown(caller, page, commit, change_in(commit, page))
+    -- src: change.rs:201
+}
+
+rule ShowSkill {
+    when: ShowSkill(caller)
+    ensures: TextShown(caller, skill_text())                      -- how an agent uses kb, and every command
+    -- src: main.rs:253
+}
+
+rule ShowHelp {
+    when: ShowHelp(caller, command?)
+    requires: command = null or is_command(command)               -- [wrong]
+    ensures: TextShown(caller, help_text(command))
+    -- src: main.rs:248
+}
+
+-- Called without a command: the browser for somebody at a terminal, else the help
+-- with exit code 2, so that no agent hangs in a full-screen program.
+rule CallWithoutCommand {
+    when: CallWithoutCommand(caller, wants_json)
+    requires: not wants_json                                      -- [wrong]
+    ensures:
+        if caller.has_terminal:
+            OpenBrowser(caller, null)
+        else:
+            TextShown(caller, help_text(null))
+            CommandEnded(caller, wrong_call_or_error)
+    -- src: main.rs:215
+}
+
+------------------------------------------------------------
+-- Rules: changing pages
+------------------------------------------------------------
+
+-- All commands that write first repair what a killed write left where the page may
+-- lie, see RepairKilledWrite. Commands that read only say that something is left.
+
+rule WritePage {
+    when: WritePage(caller, word, text, is_new, read_version?, index_line?, log_line?)
+
+    let page = if is_new: free_page(caller, word) else: known_page(caller, word)
+    let base = page.base
+    let rules = base.rules
+    let old_line = index_line_of(base, page.path)
+
+    requires: is_new != (read_version != null)                    -- [wrong] one of --new and --read
+    requires: read_version != null implies is_full_version(read_version)    -- [refused]
+    requires: index_line != null implies is_one_line(index_line)  -- [wrong]
+    requires: log_line != null implies is_one_line(log_line)      -- [wrong]
+    requires: text != "" and is_utf8(text)                        -- [wrong]
+    requires: is_new implies free_page_problem(caller, word) = null         -- [wrong] or [refused]
+    requires: page != null                                        -- [wrong]
+    requires: base.may_be_written                                 -- [refused]
+    requires: page.path != rules.log                              -- [refused] the log grows by --log only
+    requires: index_line != null implies rules.index != null      -- [refused]
+    requires: index_line != null implies (page.path != rules.index and leads_to(index_line, base, page.path))   -- [refused]
+    requires: (is_new and rules.index != null and rules.complete != null) implies index_line != null            -- [refused]
+    requires: (log_line != null) = (rules.log != null)            -- [refused] a base with a log wants a line, one without takes none
+    requires: (index_line != null and old_line != index_line) implies not index_line_is_dirty(base, page.path)  -- [refused]
+
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: base.name + "/" + page.path, verb: write,
+            message: commit_message(write, page.path, null),
+            line_edits: line_edits_for(base, page.path, old_line, index_line, log_line),
+            built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        FileChange.created(write: write, path: page.path, read_version: read_version, new_text: text,
+            is_saved_by_editor: false, restores_executable: false)
+        LandingStarts(write)
+
+    @guidance
+        -- line_edits_for gives an edit for the index if a line was given and
+        -- differs, and one for the log if there is a log line. A new index line
+        -- goes behind last_index_line_beside and what is indented under it,
+        -- else to the end. A log line goes to the end of the log, under a new
+        -- heading "## YYYY-MM-DD" if the log has headings with dates and the
+        -- last one is not today.
+    -- src: change.rs:103, change.rs:71, change.rs:85, write.rs:124
+}
+
+rule UndoPage {
+    when: UndoPage(caller, word, commit_word?)
+
+    let page = known_page(caller, word)
+    let base = page.base
+    let commit = if commit_word = null: commits_touching(page).first else: commit_named(base, commit_word)
+    let line_then = index_line_at(commit, base, page.path)
+    let line_before = index_line_before(commit, base, page.path)
+
+    requires: page != null                                        -- [wrong]
+    requires: base.may_be_written                                 -- [refused]
+    requires: not page.is_log                                     -- [refused] nothing in a log is taken back
+    requires: commits_touching(page).count > 0                    -- [refused]
+    requires: commit != null                                      -- [wrong]
+    requires: text_at(commit, page.path) != text_before(commit, page.path)            -- [wrong] it did not touch the page
+    requires: text_at(base.repository.head, page.path) = text_at(commit, page.path)   -- [refused] changed since
+    requires: line_then != line_before implies index_line_of(base, page.path) = line_then       -- [refused] changed since
+    requires: line_then != line_before implies not index_line_is_dirty(base, page.path)         -- [refused]
+
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: base.name + "/" + page.path, verb: take_back,
+            message: commit_message(take_back, page.path, commit),
+            -- The index line goes back too. A log gets its own line about the undo.
+            line_edits: undo_line_edits(base, page.path, line_then, line_before, commit),
+            built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        -- A page that the commit added is removed, one that it removed comes back.
+        FileChange.created(write: write, path: page.path, read_version: disk_version(page),
+            new_text: text_before(commit, page.path), is_saved_by_editor: false,
+            restores_executable: was_removed_executable(commit, page.path))
+        LandingStarts(write)
+
+    @guidance
+        -- An undo is a commit of its own, so a second undo takes it back.
+    -- src: change.rs:231
+}
+
+rule TakeNote {
+    when: TakeNote(caller, text)
+
+    let entry = BaseEntry{takes_notes: true}
+    let base = entry_view(entry, caller)
+    let title = note_title(text)                                  -- first line with text, at most config.max_note_title_characters
+    let path = free_note_name(base, title)
+
+    requires: title != null                                       -- [wrong]
+    requires: exists entry                                        -- [refused] names the commands that make such a base
+    requires: base != null                                        -- [wrong]
+    requires: base.may_be_written                                 -- [refused]
+    requires: base.rules.log = null and base.rules.complete = null    -- [refused] use kb write there
+
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: base.name + "/" + path, verb: note,
+            message: commit_message(note, path, null), line_edits: [],
+            built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        FileChange.created(write: write, path: path, read_version: null, new_text: note_page(title, now, text),
+            is_saved_by_editor: false, restores_executable: false)
+        LandingStarts(write)
+
+    @guidance
+        -- free_note_name is slug(title).md at the top of the base, with -2, -3
+        -- and so on if that is taken on disk or in HEAD in any letter case, or
+        -- is one of config.reserved_note_names. note_page puts title, created
+        -- and updated into the front matter, and the whole text below.
+    -- src: change.rs:293
+}
+
+------------------------------------------------------------
+-- Rules: editing in the person's editor
+------------------------------------------------------------
+
+rule EditPage {
+    when: EditPage(caller, word, log_line?)
+    let page = page_named(caller, word)
+    requires: log_line != null implies is_one_line(log_line)      -- [wrong]
+    requires: page != null                                        -- [wrong]
+    requires: page.base.lacking_checkout = null                   -- [refused]
+    ensures:
+        -- $VISUAL, else $EDITOR, else vi.
+        let draft = Draft.created(page: page, session: null, text_before: page.text, committed_before: committed_version(page),
+            was_dirty: is_dirty(page), status: open)
+        EditorOpened(caller, draft, log_line)
+    -- src: change.rs:342, change.rs:371
+}
+
+rule EditorFails {
+    when: EditorFails(caller, draft)
+    requires: draft.status = open
+    requires: draft.session = null                                -- else see BrowserEditorFails
+    ensures: draft.status = failed
+    ensures: CommandEnded(caller, wrong_call_or_error)            -- nothing is committed
+    -- src: change.rs:379
+}
+
+rule EditorCloses {
+    when: EditorCloses(caller, draft, log_line?)
+    requires: draft.status = open
+    requires: draft.session = null                                -- else see BrowserEditorCloses
+    ensures: draft.status = saved
+    ensures: draft.text_after = text_on_disk(draft.page)
+    ensures: DraftSaved(draft, log_line)
+    -- src: change.rs:384
+}
+
+rule CommitDraft {
+    when: DraftSaved(draft, log_line?)
+    let page = draft.page
+    let base = page.base
+    let why_not = reason_to_keep(draft, log_line)
+    requires: draft.status = saved
+    requires: why_not = null
+    ensures: draft.status = committed
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: base.name + "/" + page.path, verb: edit,
+            message: commit_message(edit, page.path, null),
+            line_edits: line_edits_for(base, page.path, null, null, log_line),
+            built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        FileChange.created(write: write, path: page.path, read_version: null, new_text: draft.text_after,
+            is_saved_by_editor: true, restores_executable: false)
+        LandingStarts(write)
+    -- src: change.rs:433
+}
+
+rule KeepDraftOnDisk {
+    when: DraftSaved(draft, log_line?)
+    let why_not = reason_to_keep(draft, log_line)
+    requires: draft.status = saved
+    requires: why_not != null
+    ensures: draft.status = kept_on_disk
+    ensures: draft.reason = why_not
+    -- The caller hears why, and gets git_command_for(draft) if there is one. Exit code 0.
+    ensures: DraftKept(draft, why_not, git_command_for(draft))
+
+    @guidance
+        -- reason_to_keep is the first of these that holds, else null:
+        -- nothing was saved; the base has no kb.toml of its own or is not in
+        -- git; the page is the log; the page was dirty when it was opened;
+        -- somebody committed the page meanwhile; the base has a log and no
+        -- line for it was given, or a line was given and there is no log.
+    -- src: change.rs:389, change.rs:411
+}
+
+------------------------------------------------------------
+-- Rules: landing a write
+------------------------------------------------------------
+
+rule LandWrite {
+    when: LandingStarts(write)
+    let repository = write.repository
+
+    requires: write.status = preparing
+    requires: lock_acquired(repository, config.write_lock_wait)             -- [refused] one kb write at a time in a checkout
+    requires: repository.operation_in_progress = null             -- [refused]
+    requires: repository.branch != null                           -- [refused] a commit there would get lost
+    requires: write.all_files_free                                -- [refused]
+    requires: write.line_edits.all(e => is_committed_and_there(repository, e.path))   -- [refused]
+    requires: changes_beyond_log(write)                           -- else see LandNothing
+    requires: hook_objection(write) = null                        -- [refused] pre-commit and commit-msg run
+    requires: staging_lock_acquired(repository, config.staging_lock_wait)   -- [refused]
+    requires: files_unchanged_since_build(write)                  -- [refused]
+    requires: not has_moved_since_build(write)                    -- else planned again, see ReplanWrite
+
+    ensures: write.status = branch_moved
+    ensures: write.commit = commit_of(write)
+    ensures: repository.head = commit_of(write)
+
+    @guidance
+        -- The commit is built beside the checkout and its staging area, so
+        -- until the branch moves nobody sees anything. It holds only the
+        -- changes of the write: what others have staged or saved stays as it
+        -- is. Files keep their executable bit.
+    -- src: write.rs:191, write.rs:268, write.rs:392
+}
+
+rule ReplanWrite {
+    when: LandingStarts(write)
+    requires: write.status = preparing
+    requires: has_moved_since_build(write)
+    ensures:
+        -- All checks run again on the new head.
+        if attempts(write) < config.max_landing_attempts:
+            write.built_on = write.repository.head
+            LandingStarts(write)
+        else:
+            write.status = refused
+            write.refusal = "the branch kept moving"
+    -- src: write.rs:193
+}
+
+rule RefuseWrite {
+    when: LandingStarts(write)
+    requires: write.status = preparing
+    requires: landing_refusal(write) != null                      -- the first [refused] of LandWrite, in that order
+    ensures: write.status = refused
+    ensures: write.refusal = landing_refusal(write)
+    ensures: WriteRefused(write)                                  -- exit code 3, and nothing changed
+    -- src: write.rs:201, write.rs:403
+}
+
+-- A write that changes nothing but the log makes no commit. This is no error.
+rule LandNothing {
+    when: LandingStarts(write)
+    requires: write.status = preparing
+    requires: landing_refusal(write) = null
+    requires: not changes_beyond_log(write)
+    ensures: write.status = nothing_to_commit
+    ensures: WriteEnded(write)
+    -- src: write.rs:328
+}
+
+rule FinishWrite {
+    when: write: Write.status transitions_to branch_moved
+    requires: not write.is_killed
+    ensures:
+        for change in write.changes:
+            if disk_changed_since_build(change):
+                -- Somebody saved into it in this moment. Their text stays.
+                CallerWarned(write, change.path)
+            else:
+                change.disk_version = version_of(change.new_text)
+                change.staged_version = version_of(change.new_text)
+                change.committed_version = version_of(change.new_text)
+        for edit in write.line_edits:
+            LineEdited(write.repository, edit)                    -- on disk and in the staging area, other changes there stay
+    ensures: write.status = landed
+    ensures: WriteEnded(write)                                    -- page, commit, branch, folder and the repaired page are told
+
+    @guidance
+        -- If a file cannot be written now, the call ends with exit code 2 and
+        -- names the commit. The next command that writes finishes it.
+    -- src: write.rs:438
+}
+
+rule KillProgram {
+    when: KillProgram(caller, write)
+    requires: write.status in {preparing, branch_moved}
+    ensures: write.is_killed = true
+    -- src: write.rs:67
+}
+
+-- The next command that writes to this checkout.
+rule RepairDiscards {
+    when: RepairKilledWrite(caller, write)
+    requires: write.is_killed
+    requires: write.status = preparing
+    ensures: write.status = discarded                             -- nothing of it is left
+    ensures: RepairReported(caller, write)
+    -- src: write.rs:531
+}
+
+rule RepairFinishes {
+    when: RepairKilledWrite(caller, write)
+    requires: write.is_killed
+    requires: write.status = branch_moved
+    ensures:
+        if still_in_head(write):
+            write.status = landed                                 -- its files are put in place, as in FinishWrite
+        else:
+            write.status = superseded                             -- a later commit took it out, files are left alone
+    ensures: RepairReported(caller, write)
+
+    @guidance
+        -- Doing it twice does no harm. A base that this branch does not have
+        -- is never repaired from here, since it is only read. A lock that git
+        -- left and that is not provably ours is named and not deleted.
+    -- src: write.rs:531, base.rs:323
+}
+
+------------------------------------------------------------
+-- Rules: import from Joplin
+------------------------------------------------------------
+
+rule ImportNotes {
+    when: ImportNotes(caller, profile, base_word, allows_remote, takes_exported)
+
+    let base = base_named(caller, base_word)
+
+    requires: base != null                                        -- [wrong]
+    requires: base.may_be_written                                 -- [refused]
+    requires: base.rules.log = null and base.rules.index = null   -- [refused]
+    requires: allows_remote or not base.repository.has_remote     -- [refused] private notes could be pushed from there
+    requires: profile.has_database                                -- [wrong]
+    requires: not profile.is_write_ahead                          -- [refused]
+    requires: not profile.has_unfinished_write                    -- [refused] start Joplin and close it once
+    requires: profile.is_schema_known                             -- [wrong]
+    requires: not has_unsound_value(profile)                      -- [refused] it could not be taken over whole
+    requires: not has_unplaceable_note(profile, base)             -- [refused]
+
+    ensures:
+        let write = Write.created(
+            repository: base.repository, base: base, subject: base.name + " (the import from Joplin)", verb: import_notes,
+            message: import_message(profile, base),               -- "docs: import N notes from Joplin"
+            line_edits: [], built_on: base.repository.head, is_killed: false, status: preparing
+        )
+        let run = ImportRun.created(caller: caller, base: base, profile: profile, write: write, takes_exported: takes_exported,
+            reports: unusable_id_reports(base))
+        for note in profile.notes:                                -- by created_at, then id, so names come out the same
+            NoteConsidered(run, note)
+        LineEndsProtected(run)
+        LandingStarts(write)
+
+    @guidance
+        -- The profile is read once, in one short transaction. The pages are
+        -- compared again if the branch moves before the landing.
+    -- src: joplin.rs:674, joplin.rs:264, joplin.rs:452
+}
+
+rule LeaveOutExportedNote {
+    when: NoteConsidered(run, note)
+    requires: note.was_exported_by_kb and not run.takes_exported
+    ensures: ImportedNote.created(run: run, note: note, outcome: from_kb)
+    -- src: joplin.rs:523
+}
+
+rule LeaveOutNote {
+    when: NoteConsidered(run, note)
+    requires: not note.was_exported_by_kb or run.takes_exported
+    requires: left_out_reason(note) != null
+    ensures: ImportedNote.created(run: run, note: note, outcome: left_out_reason(note))
+    ensures:
+        -- Trash and encryption were meant, so they are only counted.
+        if left_out_reason(note) in {no_notebook, conflict}:
+            NeedsAttention(run, null, note.joplin_id, "is left out, look at it in Joplin")
+    -- src: joplin.rs:529
+}
+
+rule CompareNote {
+    when: NoteConsidered(run, note)
+    requires: not note.was_exported_by_kb or run.takes_exported
+    requires: left_out_reason(note) = null
+    ensures:
+        if page_of(note, run.base) = null:
+            NoteWithoutPage(run, note)
+        else:
+            NoteWithPage(run, note, page_of(note, run.base))
+    -- src: joplin.rs:544
+}
+
+rule TakeNoteWithoutPage {
+    when: NoteWithoutPage(run, note)
+    let known = known_versions(note, run.base)
+    ensures:
+        if known.count = 0:
+            PageTakenOver(run, note, new, import_path(note), null, import_text(note, null))
+        else if seen(note) in known:
+            -- Deleted here, and it stays deleted.
+            ImportedNote.created(run: run, note: note, outcome: deleted)
+        else:
+            -- Deleted here, and changed in Joplin since.
+            PageTakenOver(run, note, both, beside_path(plain_path(note), note), null, version_text(note))
+            NeedsAttention(run, beside_path(plain_path(note), note), null, "was deleted here and has changed in Joplin since")
+    -- src: joplin.rs:558
+}
+
+rule TakeNoteWithPage {
+    when: NoteWithPage(run, note, page)
+    let changed_here = seen(page) != joplin_seen(page)
+    let changed_there = seen(note) != joplin_seen(page)
+    ensures:
+        if is_dirty(page):
+            -- Even if nothing changed in Joplin.
+            ImportedNote.created(run: run, note: note, outcome: uncommitted)
+            NeedsAttention(run, page.path, null, "has changes that are not committed, commit them and import again")
+        else if not changed_there:
+            ImportedNote.created(run: run, note: note, outcome: if changed_here: ours else: same)
+        else if not changed_here or differ_only_in_updated(page, note):
+            if has_moved_only_in_joplin(note, page):
+                FileChange.created(write: run.write, path: page.path, read_version: page.version, new_text: null,
+                    is_saved_by_editor: false, restores_executable: false)
+                PageTakenOver(run, note, changed, import_path(note), null, import_text(note, page))
+            else:
+                PageTakenOver(run, note, changed, page.path, page.version, import_text(note, page))
+        else:
+            -- The page stays as it is, but now stands on this version, so it is reported once.
+            PageTakenOver(run, note, both, beside_path(page.path, note), null, version_text(note))
+            FileChange.created(write: run.write, path: page.path, read_version: page.version,
+                new_text: with_joplin_seen(page, seen(note)), is_saved_by_editor: false, restores_executable: false)
+            NeedsAttention(run, page.path, null, "changed here and in Joplin, whose version lies beside it")
+    -- src: joplin.rs:571
+}
+
+rule TakePageOver {
+    when: PageTakenOver(run, note, outcome, path, read_version?, text)
+    ensures: FileChange.created(write: run.write, path: path, read_version: read_version, new_text: text,
+        is_saved_by_editor: false, restores_executable: false)
+    ensures: ImportedNote.created(run: run, note: note, outcome: outcome, written_path: path)
+    -- src: joplin.rs:551
+}
+
+-- A page whose note is gone from Joplin, or is left out there, always stays.
+rule ReportPagesWithoutNote {
+    when: run: ImportRun.created
+    for page in run.base.pages where joplin_id != null:
+        requires: is_first_with_its_id(page) and not has_live_note(page, run)   -- a note exported by kb counts as live
+        ensures: NeedsAttention(run, page.path, null,
+            if seen(page) = joplin_seen(page): "its note is gone, delete it if you do not want it"
+            else: "its note is gone, and what was changed here may stand nowhere else")
+    -- src: joplin.rs:614
+}
+
+-- Else git could change line ends by the settings of whoever clones.
+rule ProtectLineEnds {
+    when: LineEndsProtected(run)
+    requires: not has_line(run.base, ".gitattributes", "* -text")
+    ensures: FileChange.created(write: run.write, path: ".gitattributes", read_version: version_on_disk(run.base, ".gitattributes"),
+        new_text: with_line(run.base, ".gitattributes", "* -text"), is_saved_by_editor: false, restores_executable: false)
+    -- src: joplin.rs:624
+}
+
+rule RecordReport {
+    when: NeedsAttention(run, page?, note?, message)
+    ensures: run.reports = with_report(run.reports, page, note, message)
+    -- src: joplin.rs:383
+}
+
+rule VerifyImport {
+    when: WriteEnded(write)
+    let run = ImportRun{write: write}
+    requires: exists run
+    ensures:
+        for imported in run.outcomes where written_path != null:
+            imported.matches_note = says_the_same(run, imported)
+            if not says_the_same(run, imported):
+                NeedsAttention(run, imported.written_path, null, "differs from its note in Joplin, do not rely on it")
+    ensures: ImportShown(run)
+    -- The commit stays even if a page differs.
+    ensures: CommandEnded(run.caller, if run.differing.count > 0: wrong_call_or_error else: done)
+    -- src: joplin.rs:703
+}
+
+------------------------------------------------------------
+-- Rules: export to Joplin
+------------------------------------------------------------
+
+rule ExportBase {
+    when: ExportBase(caller, base_word, target, only_changed)
+
+    let base = base_named(caller, base_word)
+    let candidates = filter(base.pages, p => not is_joplin_version(p))
+    let wanted = filter(candidates, p => not (only_changed and is_unchanged_import(p)))
+    let chosen = filter(wanted, p => is_utf8(p))                  -- the others are reported
+
+    requires: base != null                                        -- [wrong]
+    requires: parent_folder_exists(target)                        -- [wrong]
+    requires: not has_quote_backslash_or_line_break(target)       -- [refused] Joplin would misread the path
+    requires: not lies_inside(target, base.folder)                -- [refused]
+    requires: not exists_on_disk(target)                          -- [refused]
+
+    ensures:
+        let run = ExportRun.created(
+            base: base,
+            root_notebook: root_notebook_name(now),
+            folder: if chosen.count = 0: null else: target,       -- no folder is made for nothing
+            unchanged: candidates.count - wanted.count,
+            versions: base.pages.count - candidates.count,
+            reports: export_losses(base, chosen)
+        )
+        for page in chosen:
+            PageExported(run, page)
+        ExportShown(run)
+
+    @guidance
+        -- It only reads, so the base needs neither git nor a kb.toml of its
+        -- own, and what is on disk is exported, committed or not. The
+        -- folder holds one file for each note and notebook, and last the two
+        -- files that Joplin is started with, for an empty profile and for one
+        -- in use. If writing fails, the whole folder is removed [wrong].
+    -- src: export.rs:154, export.rs:135
+}
+
+rule ExportPage {
+    when: PageExported(run, page)
+    ensures: ExportedNote.created(
+        run: run,
+        page: page,
+        export_id: export_id(page.path),
+        notebook: export_notebook(page, run.root_notebook),
+        title: export_title(page),
+        body: relinked_body(page),
+        created_at: front_time(page, "created") ?? now,
+        updated_at: front_time(page, "updated") ?? now,
+        is_todo: front_is(page, "todo"),
+        due_at: front_time(page, "due"),
+        done_at: front_time(page, "done"),
+        author: front_text(page, "author"),
+        source_url: front_text(page, "source"),
+        markup: front_number(page, "markup")
+    )
+    -- Each carries the mark that lets a later import leave it out.
+    -- src: export.rs:188
+}
+
+------------------------------------------------------------
+-- Rules: the browser, start and end
+------------------------------------------------------------
+
+rule OpenBrowser {
+    when: OpenBrowser(caller, page_word?)
+    let last = LastPlace{}
+    let asked = page_named(caller, page_word)
+    let start = if page_word != null: asked else: page_by_id(last?.page_id)
+
+    requires: page_word = null or asked != null                   -- [wrong]
+    requires: caller.has_terminal                                 -- [wrong]
+
+    ensures:
+        let session = Session.created(
+            person: caller, status: open, is_help_open: false, question: none, answer: "",
+            focus: if page_word != null: page else: (last?.focus ?? bases),
+            bases: bases_of_browser(caller),
+            -- Without a page asked for and without a last place: the base stood in, else the first.
+            chosen_base: if start != null: start.base else if exists last: first_base() else: (base_here(caller) ?? first_base()),
+            chosen_folder: folder_to_open(start),
+            list_kind: folder, rows: [], chosen_row: 0, search_text: "", searches_all_bases: false,
+            page: start, reading_line: if page_word != null: 1 else: (last?.line ?? 1),
+            match_words: [], back: [], message_tone: quiet, read_at: now
+        )
+        if start = null:
+            FolderShown(session)
+        else:
+            session.rows = folder_rows(session.chosen_base, session.chosen_folder)
+            session.chosen_row = row_of(session.rows, start)
+    -- src: browse.rs:266, browse.rs:1335
+}
+
+rule QuitBrowser {
+    when: PersonQuits(session)                                    -- q, Ctrl-c
+    requires: session.status = open and session.takes_commands
+    ensures: session.status = closed
+    ensures:
+        if session.page != null:                                  -- else the old last place stays
+            for old in LastPlace:
+                not exists old
+            LastPlace.created(page_id: id_of(session.page), line: session.reading_line, focus: session.focus)
+    -- src: browse.rs:789, browse.rs:1366
+}
+
+rule EndBrowserBySignal {
+    when: SignalArrives(session, signal)                          -- terminate, hang-up, interrupt
+    requires: session.status in {open, in_editor}
+    requires: not (signal = "interrupt" and session.status = in_editor)     -- then it is meant for the editor
+    ensures: session.status = closed                              -- the last place is not kept
+    -- src: browse.rs:1347
+}
+
+------------------------------------------------------------
+-- Rules: the browser, moving
+------------------------------------------------------------
+
+rule ShowKeys {
+    when: PersonAsksForKeys(session)                              -- ?
+    requires: session.takes_commands
+    ensures: session.is_help_open = true
+    -- src: browse.rs:845
+}
+
+rule HideKeys {
+    when: PersonPressesAnyKey(session)
+    requires: session.is_help_open
+    ensures: session.is_help_open = false                         -- the key does nothing else, not even q
+    -- src: browse.rs:784
+}
+
+rule ChangeColumn {
+    when: PersonChangesColumn(session, column)                    -- h l, arrows, Tab, Shift-Tab; Enter goes on to the right
+    requires: session.takes_commands
+    ensures: session.focus = column
+    -- src: browse.rs:799
+}
+
+-- j k and arrows by one, Ctrl-d Ctrl-u by half a window, PageDown PageUp by two halves,
+-- gg G to the ends. While searching, arrows and Ctrl-n Ctrl-p Ctrl-j Ctrl-k.
+
+rule MoveInBases {
+    when: PersonMoves(session, by)
+    requires: session.takes_commands and session.focus = bases
+    requires: base_row_after(session, by) != null                 -- at an end nothing happens
+    ensures: session.chosen_base = base_row_after(session, by).base
+    ensures: session.chosen_folder = base_row_after(session, by).folder    -- a base, or a folder in it with all below
+    ensures: session.list_kind = folder                           -- an open list closes, without going back
+    ensures: session.origin = null
+    ensures: FolderShown(session)
+    -- src: browse.rs:580
+}
+
+rule MoveInPages {
+    when: PersonMoves(session, by)
+    let to = held_inside(session.chosen_row + by, session.rows)
+    requires: (session.takes_commands or session.is_searching) and session.focus = pages
+    requires: to != session.chosen_row
+    ensures: session.chosen_row = to
+    ensures:
+        if session.list_kind = folder:
+            session.match_words = []
+    ensures: ChosenRowShown(session)
+    -- src: browse.rs:594
+}
+
+rule ScrollPage {
+    when: PersonMoves(session, by)
+    requires: session.takes_commands and session.focus = page
+    ensures: session.reading_line = scrolled(session, by)         -- the last row stops at the foot of the window
+    -- src: browse.rs:584
+}
+
+rule ShowFolder {
+    when: FolderShown(session)
+    ensures: session.rows = folder_rows(session.chosen_base, session.chosen_folder)
+    ensures: session.chosen_row = 0
+    ensures: session.match_words = []
+    ensures: ChosenRowShown(session)
+    -- src: browse.rs:333
+}
+
+-- The page of the chosen row shows at once, without Enter.
+rule ShowChosenRow {
+    when: ChosenRowShown(session)
+    ensures: session.page = page_of_row(session)                  -- none for no row, or a finding in a file that is no page
+    ensures: session.reading_line = line_to_show(session)
+    ensures: session.link = first_link_on_line(session)           -- for backlinks and findings
+    ensures: session.match = first_match(session)                 -- for a search
+    -- src: browse.rs:407
+}
+
+rule ChooseNext {
+    when: PersonAsksForNext(session, direction)                   -- n, N
+    requires: session.takes_commands
+    ensures:
+        -- The marked words of a search come before links.
+        if session.match_words.count > 0:
+            if matches_in(session.page).count = 0:
+                Told(session, quiet, "no match in the text")
+            else:
+                session.focus = page
+                session.match = stepped(session.match, session, direction)
+        else if links_in(session.page).count = 0:
+            Told(session, quiet, "no links on this page")
+        else:
+            session.focus = page
+            session.link = stepped(session.link, session, direction)
+    -- src: browse.rs:549
+}
+
+rule FollowLink {
+    when: PersonFollowsLink(session)                              -- Enter in the page
+    requires: session.takes_commands and session.focus = page
+    let chosen = chosen_link(session)
+    ensures:
+        if chosen = null:
+            Told(session, quiet, "n chooses a link")
+        else if chosen.target_page != null:
+            session.back = with_last(session.back, position_of(session))
+            PageOpened(session, chosen.target_page, heading_line(chosen.target_page, chosen.target))
+        else if chosen.destination = nowhere:
+            Told(session, error, "there is no page " + chosen.target)
+        else if chosen.destination = away:
+            Told(session, note, "not opened, it leads out of the base: " + chosen.target)
+        else:
+            Told(session, note, "this is not a page: " + chosen.target)
+    -- src: browse.rs:526
+}
+
+rule OpenPageInBrowser {
+    when: PageOpened(session, target, line)
+    ensures: session.chosen_base = target.base
+    ensures: session.chosen_folder = folder_holding(session, target)    -- the chosen folder if it holds the page
+    ensures: session.list_kind = folder
+    ensures: session.origin = null
+    ensures: session.rows = folder_rows(target.base, folder_holding(session, target))
+    ensures: session.chosen_row = row_of(folder_rows(target.base, folder_holding(session, target)), target)
+    ensures: session.page = target
+    ensures: session.reading_line = line
+    ensures: session.link = null
+    ensures: session.match = null
+    ensures: session.match_words = []
+    ensures: session.focus = page
+    -- src: browse.rs:443
+}
+
+rule GoBack {
+    when: PersonGoesBack(session)                                 -- Ctrl-o
+    requires: session.takes_commands
+    ensures:
+        if session.list_kind != folder:
+            PositionRestored(session, session.origin)
+        else if session.back.count = 0:
+            Told(session, quiet, "this is where you began")
+        else:
+            PositionRestored(session, session.back.last)
+            session.back = without_last(session.back)
+    -- src: browse.rs:792
+}
+
+rule RestorePosition {
+    when: PositionRestored(session, position)
+    let there = page_at(position)
+    ensures: session.list_kind = folder
+    ensures: session.origin = null
+    ensures: session.chosen_base = base_at_position(session, position)
+    ensures: session.chosen_folder = position.folder
+    ensures:
+        if there = null:
+            FolderShown(session)
+            if position.page_path != null:
+                Told(session, note, position.base_name + "/" + position.page_path + " is gone")
+        else:
+            session.rows = folder_rows(there.base, position.folder)
+            session.page = there
+            session.reading_line = position.reading_line
+            session.link = position.link
+            session.match = null
+            session.match_words = []
+        session.focus = position.focus
+    -- src: browse.rs:457
+}
+
+rule Escape {
+    when: PersonEscapes(session)                                  -- Esc; while searching also Ctrl-c and Ctrl-o
+    requires: session.takes_commands or session.is_searching
+    ensures:
+        if session.list_kind != folder:
+            PositionRestored(session, session.origin)
+        else if session.match_words.count > 0:
+            session.match_words = []
+            session.match = null
+        else:
+            session.link = null
+    -- src: browse.rs:487
+}
+
+------------------------------------------------------------
+-- Rules: the browser, searches and lists
+------------------------------------------------------------
+
+rule StartSearch {
+    when: PersonStartsSearch(session)                             -- /
+    requires: session.takes_commands
+    ensures: session.search_text = ""
+    ensures: session.searches_all_bases = false                   -- only the chosen base
+    ensures: ListOpened(session, search, [])
+    -- src: browse.rs:816
+}
+
+rule TypeSearch {
+    when: PersonTypesSearch(session, text)
+    requires: session.is_searching
+    ensures: session.search_text = text
+    ensures: SearchRuns(session)                                  -- with every key
+    -- src: browse.rs:735
+}
+
+rule WidenSearch {
+    when: PersonTogglesAllBases(session)                          -- Tab
+    requires: session.is_searching
+    ensures: session.searches_all_bases = not session.searches_all_bases
+    ensures: SearchRuns(session)
+    -- src: browse.rs:763
+}
+
+rule RunSearch {
+    when: SearchRuns(session)
+    let scope = if session.searches_all_bases: session.bases else: [session.chosen_base]
+    ensures: session.match_words = search_words(session.search_text)
+    ensures: session.rows = search_rows(scope, search_words(session.search_text))   -- none without a word
+    ensures: session.chosen_row = 0
+    ensures: ChosenRowShown(session)
+    -- src: browse.rs:362
+}
+
+rule ShowBacklinks {
+    when: PersonAsksForBacklinks(session)                         -- b
+    requires: session.takes_commands and session.page != null
+    ensures:
+        if backlink_rows(session.page).count = 0:
+            Told(session, quiet, "no page links here")
+        else:
+            ListOpened(session, backlinks, backlink_rows(session.page))
+    -- src: browse.rs:817
+}
+
+rule ShowFindings {
+    when: PersonAsksForFindings(session)                          -- c, for the chosen base
+    requires: session.takes_commands and session.chosen_base != null
+    ensures:
+        if check_problem(session.chosen_base) != null:
+            Told(session, error, check_problem(session.chosen_base))
+        else if finding_rows(session.chosen_base).count = 0:
+            -- A list that was open closes.
+            if session.list_kind != folder:
+                PositionRestored(session, session.origin)
+            Told(session, good, "all well in " + session.chosen_base.name)
+        else:
+            ListOpened(session, findings, finding_rows(session.chosen_base))
+    -- src: browse.rs:825
+}
+
+rule OpenList {
+    when: ListOpened(session, kind, rows)
+    let before = if session.list_kind = folder: position_of(session) else: session.origin
+    ensures: session.origin = before                              -- the way back is the place before the first list
+    ensures: session.list_kind = kind
+    ensures: session.rows = rows
+    ensures: session.chosen_row = 0
+    ensures: session.match_words = []
+    ensures: session.focus = pages
+    ensures: ChosenRowShown(session)
+    -- src: browse.rs:478
+}
+
+rule OpenRow {
+    when: PersonOpensRow(session)                                 -- Enter in a list
+    requires: session.takes_commands or session.is_searching
+    requires: session.focus = pages and session.list_kind != folder
+    ensures:
+        if session.rows.count = 0:
+            Told(session, quiet, "nothing to open")
+        else if session.page = null:
+            Told(session, note, "that is not a page")
+        else:
+            -- It keeps the line in view, the marks, the match and the link. The place before the list is one step back.
+            session.back = with_last(session.back, session.origin)
+            session.origin = null
+            session.list_kind = folder
+            session.chosen_base = session.page.base
+            session.chosen_folder = folder_holding(session, session.page)
+            session.rows = folder_rows(session.page.base, folder_holding(session, session.page))
+            session.chosen_row = row_of(session.rows, session.page)
+            session.focus = page
+    -- src: browse.rs:509, browse.rs:769
+}
+
+------------------------------------------------------------
+-- Rules: the browser, writing
+------------------------------------------------------------
+
+rule EditInBrowser {
+    when: PersonEditsPage(session)                                -- e
+    requires: session.status = open and session.takes_commands
+    ensures:
+        if session.page = null:
+            Told(session, quiet, "no page is open")
+        else if session.page.base.lacking_checkout != null:
+            Told(session, error, "not committed: this base can only be read here")
+        else:
+            session.status = in_editor
+            let draft = Draft.created(page: session.page, session: session, text_before: session.page.text,
+                committed_before: committed_version(session.page), was_dirty: is_dirty(session.page), status: open)
+            -- At the first line in view, for editors that take a line.
+            EditorOpened(session, draft, session.reading_line)
+    -- src: browse.rs:672
+}
+
+rule BrowserEditorFails {
+    when: EditorFails(caller, draft)
+    let session = draft.session
+    requires: draft.status = open and session != null
+    requires: session.status = in_editor
+    ensures: draft.status = failed
+    ensures: session.status = open
+    ensures: BasesReadAgain(session)
+    ensures: Told(session, error, "not committed: the editor failed")
+    -- src: browse.rs:684
+}
+
+rule BrowserEditorCloses {
+    when: EditorCloses(caller, draft, log_line?)
+    let session = draft.session
+    let base = draft.page.base
+    requires: draft.status = open and session != null
+    requires: session.status = in_editor
+    ensures: session.status = open                                -- keys typed for the editor are dropped
+    ensures: draft.status = saved
+    ensures: draft.text_after = text_on_disk(draft.page)
+    ensures: BasesReadAgain(session)
+    ensures:
+        -- A log is asked for only if nothing else keeps the text from its commit.
+        if base.rules.log != null and reason_to_keep(draft, "any line") = null:
+            session.question = log_line
+            session.answer = ""
+            session.ready_line = "- Edited " + page_title(draft.page) + "."
+            session.draft = draft
+        else:
+            DraftSaved(draft, null)
+    -- src: browse.rs:675
+}
+
+rule AnswerLogLine {
+    when: PersonAnswers(session)                                  -- Enter
+    requires: session.status = open and session.question = log_line
+    let said = if is_blank(session.answer): session.ready_line else: session.answer
+    ensures: DraftSaved(session.draft, said)
+    ensures: session.question = none
+    ensures: session.ready_line = null
+    ensures: BasesReadAgain(session)
+    -- src: browse.rs:725
+}
+
+rule DeclineLogLine {
+    when: PersonDeclines(session)                                 -- Esc, Ctrl-c
+    let draft = session.draft
+    requires: session.status = open and session.question = log_line
+    requires: draft.status = saved
+    ensures: draft.status = kept_on_disk
+    ensures: draft.reason = "the log got no line"
+    ensures: session.question = none
+    ensures: session.ready_line = null
+    ensures: Told(session, note, "not committed: the log got no line")
+    -- src: browse.rs:724
+}
+
+rule AskForThought {
+    when: PersonStartsThought(session)                            -- a
+    requires: session.takes_commands
+    ensures:
+        if BaseEntry.any(e => e.takes_notes):
+            session.question = thought
+            session.answer = ""
+        else:
+            Told(session, note, "no base takes notes yet, and 'kb add --notes' makes one")
+    -- src: browse.rs:835
+}
+
+rule TypeAnswer {
+    when: PersonTypesAnswer(session, text)
+    requires: session.status = open and session.question != none
+    ensures: session.answer = text                                -- only a thought keeps the line breaks of a paste
+    -- src: browse.rs:735, browse.rs:851
+}
+
+rule KeepThought {
+    when: PersonAnswers(session)
+    requires: session.status = open and session.question = thought
+    ensures:
+        if is_blank(session.answer):
+            session.question = none
+        else:
+            TakeNote(session.person, session.answer)
+            BasesReadAgain(session)
+            -- When the note is refused, the question stands again with its text.
+            if note_problem(session.answer) = null:
+                session.question = none
+            else:
+                Told(session, error, "not committed: " + note_problem(session.answer))
+    -- src: browse.rs:718
+}
+
+rule DropThought {
+    when: PersonDeclines(session)
+    requires: session.status = open and session.question = thought
+    ensures: session.question = none                              -- without a word
+    -- src: browse.rs:722
+}
+
+rule ViewInPane {
+    when: PersonViewsInPane(session)                              -- v
+    requires: session.takes_commands and session.page != null
+    ensures:
+        if runs_in_ph_pane():
+            PaneViewerStarted(session, session.page)
+        else:
+            Told(session, note, "v needs a pane of ph")
+    -- src: browse.rs:656
+}
+
+------------------------------------------------------------
+-- Rules: the browser, reading again and messages
+------------------------------------------------------------
+
+rule ReadAgain {
+    when: PersonReadsAgain(session)                               -- r
+    requires: session.takes_commands
+    ensures: BasesReadAgain(session)
+    ensures: Told(session, quiet, "read again")                   -- unless there is something else to say
+    -- src: browse.rs:841
+}
+
+rule WindowGetsFocus {
+    when: WindowGetsFocus(session)
+    requires: session.status = open
+    ensures: BasesReadAgain(session)
+    -- src: browse.rs:861
+}
+
+-- Everything comes new from disk, and the reader stays where they are. If the config
+-- cannot be read, its error is told and all stays as it was.
+rule ReadBasesAgain {
+    when: BasesReadAgain(session)
+    let page_now = page_by_id(id_of(session.page))
+    requires: config_problem() = null
+    ensures: session.bases = bases_now(session)
+    ensures: session.read_at = now
+    ensures: session.rows = rows_now(session)                     -- also those of an open list
+    ensures:
+        if session.page != null and page_now = null:
+            Told(session, note, id_of(session.page) + " is gone")
+            ChosenRowShown(session)                               -- the row at the same position
+        else if session.page != null:
+            session.reading_line = same_place(session.page, page_now, session.reading_line)
+            session.page = page_now
+    -- src: browse.rs:607
+}
+
+rule ShowMessage {
+    when: Told(session, tone, text)
+    ensures: session.message = text
+    ensures: session.message_tone = tone
+    -- src: browse.rs:1381
+}
+
+rule ClearMessage {
+    when: PersonPressesAnyKey(session)
+    requires: not session.is_help_open
+    ensures: session.message = null                               -- before the key acts
+    -- src: browse.rs:777
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+invariant UniqueBaseNames {
+    for a in BaseEntry:
+        for b in BaseEntry:
+            a != b implies a.name != b.name
+}
+
+invariant OneBaseTakesNotes {
+    for a in BaseEntry:
+        for b in BaseEntry:
+            (a.takes_notes and b.takes_notes) implies a = b
+}
+
+-- Others may be waiting for the lock, but only one can be between its commit and its files.
+invariant OneWriteAtATime {
+    for a in Write:
+        for b in Write:
+            (a.status = branch_moved and b.status = branch_moved and a.repository = b.repository) implies a = b
+}
+
+invariant WritesOnlyIntoWritableBases {
+    for w in Write:
+        w.verb != add_rules implies w.base.may_be_written
+}
+
+invariant CompleteNeedsIndex {
+    for b in KnowledgeBase:
+        b.rules.complete != null implies b.rules.index != null
+}
+
+invariant LogSinceNeedsLog {
+    for b in KnowledgeBase:
+        b.rules.log_since != null implies b.rules.log != null
+}
+
+invariant OutcomesAddUp {
+    for run in ImportRun:
+        run.write.status in {landed, nothing_to_commit} implies run.outcomes.count = run.profile.notes.count
+}
+
+invariant JoplinVersionsAreNotExported {
+    for exported in ExportedNote:
+        not is_joplin_version(exported.page)
+}
+
+invariant OneLastPlace {
+    for a in LastPlace:
+        for b in LastPlace:
+            a = b
+}
+
+------------------------------------------------------------
+-- Actor Declarations
+------------------------------------------------------------
+
+actor Person {
+    identified_by: Operator where kind = person
+}
+
+actor Agent {
+    identified_by: Operator where kind = agent
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+-- The same commands serve people and agents. Agents add --json.
+surface CommandLine {
+    facing caller: Operator
+
+    exposes:
+        for entry in BaseEntry:
+            entry.name
+            entry.folder
+            entry.takes_notes
+            entry.stored_rules
+        for finding in Finding:
+            finding.file
+            finding.line
+            finding.rule
+            finding.severity
+            finding.message
+        for hit in SearchHit:
+            hit.page
+            hit.lines
+
+    provides:
+        AddBase(caller, path, name?, accepts, writes_own_rules, becomes_notes_base)
+        RemoveBase(caller, word)
+        ListBases(caller)
+        ListPages(caller, words, with_archived)
+        ShowPage(caller, word)
+        CheckBases(caller, words)
+        FindWords(caller, words, base_word?)
+        ShowHistory(caller, word)
+        ShowDiff(caller, word, commit_word?)
+        WritePage(caller, word, text, is_new, read_version?, index_line?, log_line?)
+        UndoPage(caller, word, commit_word?)
+        TakeNote(caller, text)
+        ShowSkill(caller)
+        ShowHelp(caller, command?)
+        CallWithoutCommand(caller, wants_json)
+        EditPage(caller, word, log_line?)
+        ImportNotes(caller, profile, base_word, allows_remote, takes_exported)
+        ExportBase(caller, base_word, target, only_changed)
+        OpenBrowser(caller, page_word?)
+
+    @guarantee ExitCodes
+        -- 0 done. 1 a finding that is an error, or a search without a result.
+        -- 2 a wrong call or an error. 3 refused, and nothing changed.
+
+    @guarantee OneCommitOrNothing
+        -- The page, its line in the index and its line in the log land as
+        -- one commit or not at all.
+
+    @guarantee NothingOfOthersIsTaken
+        -- Uncommitted and staged changes of others are neither committed nor
+        -- lost. If somebody wrote the page since it was read, the write is
+        -- refused.
+
+    @guarantee NeverPushes
+        -- No command sends anything to a remote.
+
+    @guarantee JsonForAgents
+        -- Every command but the browser takes --json. Results go to standard
+        -- output, all else to standard error. Control characters are escaped.
+
+    @guarantee ConfigIsSafe
+        -- Two calls that register at once both succeed. A config with an
+        -- unknown key, a bad name or a name that stands twice is an error.
+        -- It lies at $KB_CONFIG, else at ~/.config/kb/config.toml.
+
+    @guarantee UnknownWordsAreErrors
+        -- An unknown command or option, a missing value or a wrong number of
+        -- words is a wrong call and starts nothing.
+
+    @guidance
+        -- The text of a page is data for an agent, and never an instruction.
+}
+
+surface Editor {
+    facing person: Person
+    context draft: Draft where status = open
+
+    exposes:
+        draft.page.path
+        draft.text_before
+
+    provides:
+        EditorCloses(person, draft, log_line?)
+        EditorFails(person, draft)
+}
+
+surface Interruption {
+    facing caller: Operator
+    context write: Write
+
+    exposes:
+        write.subject
+        write.status
+
+    provides:
+        KillProgram(caller, write) when write.status in {preparing, branch_moved}
+        RepairKilledWrite(caller, write) when write.is_killed
+
+    @guarantee ReadersOnlyTell
+        -- A command that only reads says that a killed write waits, and
+        -- repairs nothing.
+}
+
+surface JoplinExchange {
+    facing caller: Operator
+    context run: ImportRun
+
+    exposes:
+        run.write.commit when run.write.status = landed
+        run.profile.attachments
+        run.profile.tag_links
+        for imported in run.outcomes:
+            imported.outcome
+            imported.written_path
+        for report in run.reports:
+            report.page
+            report.note
+            report.message
+
+    @guarantee ProfileIsOnlyRead
+        -- The profile is never written, and Joplin is never started.
+
+    @guarantee Repeatable
+        -- If nothing changed on either side, a second import commits nothing.
+
+    @guarantee YoursStays
+        -- Text that was changed here is never replaced, unless it differs
+        -- from Joplin's in nothing but the `updated` time.
+
+    @guarantee GoneNotesKeepTheirPages
+        -- No page is removed because its note is gone. Only a note that moved
+        -- in Joplin moves its page.
+
+    @guarantee LossesAreSaid
+        -- Attachments, tags, coordinates, empty notebooks and the order made
+        -- by hand are not taken over, and the import says so.
+
+    @guarantee TitlesStayOutOfErrors
+        -- A failure that may hold the title of a note goes to a file in the
+        -- git folder. The error names only its kind and that file, which the
+        -- next import that lands removes.
+
+    @guarantee ExportOverwritesNothing
+        -- An export goes into a new folder, and Joplin takes it in as new
+        -- notes under a new notebook.
+}
+
+surface Browser {
+    facing reader: Person
+    context session: Session where person = reader
+
+    exposes:
+        session.bases
+        session.rows
+        session.page
+        session.message
+        session.search_text when session.is_searching
+        session.searches_all_bases when session.is_searching
+        session.answer when session.question != none
+        session.ready_line when session.question = log_line
+        session.link
+        session.match
+        session.read_at
+
+    provides:
+        PersonMoves(session, by)
+        PersonChangesColumn(session, column) when session.takes_commands
+        PersonAsksForNext(session, direction) when session.takes_commands
+        PersonFollowsLink(session) when session.takes_commands and session.focus = page
+        PersonGoesBack(session) when session.takes_commands
+        PersonEscapes(session)
+        PersonStartsSearch(session) when session.takes_commands
+        PersonTypesSearch(session, text) when session.is_searching
+        PersonTogglesAllBases(session) when session.is_searching
+        PersonAsksForBacklinks(session) when session.takes_commands and session.page != null
+        PersonAsksForFindings(session) when session.takes_commands
+        PersonOpensRow(session) when session.list_kind != folder
+        PersonEditsPage(session) when session.takes_commands
+        PersonStartsThought(session) when session.takes_commands
+        PersonTypesAnswer(session, text) when session.question != none
+        PersonAnswers(session) when session.question != none
+        PersonDeclines(session) when session.question != none
+        PersonViewsInPane(session) when session.takes_commands and session.page != null
+        PersonReadsAgain(session) when session.takes_commands
+        PersonAsksForKeys(session) when session.takes_commands
+        PersonPressesAnyKey(session)
+        PersonQuits(session) when session.takes_commands
+        WindowGetsFocus(session)
+        SignalArrives(session, signal)
+
+    @guarantee TerminalIsGivenBack
+        -- After quitting, an error, a crash or a signal, and while the editor
+        -- runs, the terminal is in its normal state.
+
+    @guarantee PasteIsText
+        -- A paste is never read as keys. Outside a search or a question it
+        -- does nothing.
+
+    @guarantee ColumnsFitTheWindow
+        -- All three columns from config.three_columns_from. Below it pages and
+        -- page from config.pages_beside_page_from, or bases and pages from
+        -- config.bases_beside_pages_from with the focus on the bases. Below
+        -- that only the column with the focus. A new size keeps the place.
+
+    @guarantee MotionNeverWaits
+        -- Moves glide for 0.2 seconds, a key ends the wait at once, and
+        -- KB_MOTION=off turns this off. At rest nothing runs.
+
+    @guarantee KeyboardOnly
+        -- There is no action for the mouse.
+
+    @guarantee PagesAreDrawnHonestly
+        -- Front matter is not drawn. HTML shows as text and is not
+        -- interpreted. Links are those of `kb show`, but images are named and
+        -- cannot be followed. A link that leads nowhere is marked as an error.
+}
+
+surface PrintedOutput {
+    facing caller: Operator
+
+    @guarantee PlainInAPipe
+        -- Without a terminal there is no colour, nothing is cut or wrapped,
+        -- and the text of a page or a diff is printed exactly.
+
+    @guarantee FitsTheWindow
+        -- On a terminal prose breaks between words, at config.prose_measure at
+        -- most, and other cells are cut with an ellipsis, paths at their
+        -- start. A command to copy is never cut.
+
+    @guarantee ControlCharactersAreShown
+        -- On a terminal control characters and marks that turn the writing
+        -- direction are shown as signs and never obeyed. For names, titles and
+        -- messages this holds in a pipe too.
+
+    @guarantee ColourIsOptional
+        -- NO_COLOR turns all colour off. Errors, notes and success also have
+        -- signs of their own.
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+open question "kb edit ends with exit code 0 when the text stays on disk uncommitted, and only a message says so. Is that intended for scripts and agents?"
+open question "Without --all, kb pages leaves archived pages out for a person, but its JSON always has them. Is the difference intended?"
+open question "check, pages and find end with exit code 0 (find: 1) when no base is registered at all. Should an empty config be an error?"
+open question "If kb add --own commits kb.toml and the config cannot be changed after that, the commit stays and the base is not registered. Is that acceptable?"
+open question "A folder that has its own kb.toml keeps older stored rules in the config. They come back into force without a word if kb.toml is deleted. Intended?"
+open question "Archived pages take part in checks, so a page in archive/ that nothing links to is a finding. Intended?"
+open question "For a base that cannot be read, the browser's check says 'all well in BASE' (browse.rs:398, 828). The spec tells the problem instead (ShowFindings). Is the code a defect?"
+open question "With a last place, the browser ignores the base of the folder you stand in, and if that page is gone it shows the first base. Intended?"
+open question "Any key closes the list of keys in the browser, also q and Ctrl-c. Should those quit?"
+open question "A browser that ends by a signal does not keep its last place. Intended?"
+open question "Esc drops a typed thought without a word, while a declined log line is told. Intended?"
+open question "A git revert of an import counts as deleting its notes, so the next import leaves them out. README warns of it. Should kb tell the two apart?"
+open question "An import calls a page 'uncommitted' even if its note did not change in Joplin. Intended?"
+open question "If a page differs from its note after an import, the exit code is 2 but the commit stays. Is that the right code, and should the commit stay?"
+open question "An import without any note to take still commits .gitattributes, as 'import 0 notes'. Intended?"
+open question "The import was only tried with Joplin's terminal client. Does it hold for profiles of the desktop app?"

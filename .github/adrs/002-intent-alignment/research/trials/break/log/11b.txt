@@ -1,0 +1,52 @@
+FAIL live      t lists what git holds in the trash, Enter and y bring the chosen one back, and what is in the way is said  (screen_trash, 0.7 s)
+    line 38: OSError: out of pty devices
+
+1 checks, 1 failed, 1 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a restore in a copy of a repository changes nothing in the original  (copied_repository, 1.9 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a restore does not put a second worktree on a branch that is checked out by now  (branch_held, 1.7 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   rule      trash from before, whose note has an absolute path, comes back where it was  (note_from_before, 1.7 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 0, recorded 0, published 0, rule 1
+ok   live      a restore whose parent folder is no folder now changes nothing, and works once that is set right  (parent_is_a_file, 1.8 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a worktree comes back from the trash after its repository was moved  (moved_repository, 1.8 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a worktree with relative paths comes back whole after its repository was moved  (moved_repository_relative, 1.8 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a restore leaves a branch alone whose name differs only in case  (branch_in_other_case, 2.0 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      commits of private refs survive in the trash when the settings let gc keep no reflog  (short_reflogs, 2.2 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      the edits that a merge in progress put aside come back from the trash, also after gc  (merge_autostash, 2.3 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      what holds commits for the trash is gone after a restore and after a purge  (nothing_held_after, 2.5 s)
+
+1 checks, 0 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      edits that a merge put aside are named, and the commit that is merged survives in the trash without its branch  (merge_in_trash, 2.5 s)
+
+1 checks, 0 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      after cp -R each of the two in the trash can be named, and a path means the worktree that is there  (both_copies, 3.3 s)
+
+1 checks, 0 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      a submodule comes back with its edits, its ignored files and its own commits  (submodule, 4.0 s)
+
+1 checks, 0 failed, 4 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   rule      a restore overwrites nothing: whatever is at the path or has the name of the branch, it refuses and changes nothing  (restore_refused, 5.2 s)
+
+1 checks, 0 failed, 5 s. Answers from: live 0, recorded 0, published 0, rule 1
+FAIL live      a rebase and a bisect in progress come back, and git goes on with them  (operations, 6.7 s)
+    line 87: AssertionError: base: what differs, now and before
+    got  {'refs': ('refs/heads/bisect fa4a4bba51ef2b47814a053b25a7258caf1cfdf0\nrefs/heads/main a54966bc2dc19163d2cba95add3b931c87853956\nrefs/heads/re/base a54966bc2dc19163d2cba95add3b931c87853956', 'refs/heads/bisect 63e180df51fc6f1a30fbe3731a831c731d3346dc\nrefs/heads/main a54966bc2dc19163d2cba95add3b931c87853956\nrefs/heads/re/base 86c3b1861dae0d3e4286489ffdea50a158f70c79')}
+    want {}
+
+1 checks, 1 failed, 7 s. Answers from: live 1, recorded 0, published 0, rule 0

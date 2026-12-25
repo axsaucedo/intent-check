@@ -1,0 +1,12 @@
+{
+ "partial_clone": [
+  true,
+  "",
+  2.5
+ ],
+ "main_ahead": [
+  false,
+  "line 327: AssertionError: local main lags",
+  1.9
+ ]
+}

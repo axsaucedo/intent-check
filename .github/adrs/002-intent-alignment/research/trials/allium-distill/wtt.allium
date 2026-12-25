@@ -1,0 +1,1869 @@
+-- allium: 3
+-- wtt.allium
+
+-- Scope: the whole wtt program, distilled from src/. It shows every git
+-- worktree of every repository, makes and enters them, lands them, and clears
+-- away the finished ones so that nothing is lost without being named.
+-- Includes: finding repositories, facts and blockers, removal, trash, restore,
+--   purge, clean, update, new, land, go, diff, the shell function, the screen,
+--   and what the text and JSON answers promise.
+-- Excludes:
+--   - vendor/ (borrowed crates)
+--   - check/, Makefile, lint rules (how the program is tested and built)
+--   - which git commands are run, temporary files, threads, escape sequences
+--   - exact panel layout, column widths and colour numbers
+
+------------------------------------------------------------
+-- External Entities
+------------------------------------------------------------
+
+-- Who starts wtt: a person at a terminal, or a script.
+external entity Caller {
+    wants_json: Boolean
+    can_type: Boolean               -- standard input is a terminal
+    current_repository: Repository?
+}
+
+-- git owns repositories. wtt never keeps a file of its own about one: all that
+-- it has to remember is in the reason of git's own worktree lock.
+external entity Repository {
+    name: String
+    path: String                    -- the main checkout, or a bare git folder
+    has_main_checkout: Boolean      -- false for a bare or broken one
+    origin_head: String?            -- the branch that origin's HEAD names, if it resolves
+    has_origin: Boolean
+    -- False when fetching would write into local branches, as in a mirror, or
+    -- when no fetch rule is set.
+    keeps_origin_apart: Boolean
+    -- git's newer way to store refs. A restore from it would not be exact.
+    uses_reftable: Boolean
+
+    worktrees: Set<Worktree> with repository = this
+    branches: Set<Branch> with repository = this
+
+    in_place: worktrees where status = in_place
+    in_trash: worktrees where status in {halfway, trashed, purging} and lies_in_trash
+    local_branches: branches where place = local
+    origin_branches: branches where place = origin
+
+    -- What origin names, else main, else master, else it is not known.
+    main_name: if origin_head != null: origin_head
+        else if branches.any(b => b.name = "main"): "main"
+        else if branches.any(b => b.name = "master"): "master"
+        else: null
+
+    has_local_main: local_branches.any(b => b.name = main_name)
+    has_origin_main: origin_branches.any(b => b.name = main_name)
+
+    -- Of the local main and origin's the one that contains the other. Both if
+    -- they have diverged, the only one if there is one.
+    main_tips: leading_tips(local_branches, origin_branches, main_name)  -- black box
+
+    commits_only_here: count_missing(origin_branches, local_branches, main_name)  -- black box
+    commits_only_on_origin: count_missing(local_branches, origin_branches, main_name)  -- black box
+}
+
+external entity Commit {
+    subject: String
+    committed_at: Timestamp
+    parents: Set<Commit>
+}
+
+-- A running program of this user. wtt itself, what it has started, and git's
+-- file monitor are never counted.
+external entity Program {
+    pid: Integer
+    name: String
+    pane: AgentPane?                -- only if exactly one pane stands in its folder
+}
+
+-- A pane of ph, the terminal that runs agents. ph is asked only from inside it.
+external entity AgentPane {
+    name: String
+    state: AgentState
+}
+
+------------------------------------------------------------
+-- Value Types
+------------------------------------------------------------
+
+-- A reason not to remove a worktree, with the name of each thing that would be
+-- lost or is in the way.
+value Blocker {
+    kind: BlockerKind
+    names: List<String>
+}
+
+-- How a branch relates to one tip of main. The branch's own log tells what was
+-- done on it. That log expires, so a missing entry proves nothing.
+value Standing {
+    tip: Commit
+    is_readable: Boolean                -- git can answer for both commits
+    ahead: Integer
+    behind: Integer
+    has_own_commit: Boolean             -- the log shows a commit made on the branch
+    start_is_known: Boolean             -- the log still shows where it was created
+    same_content_as_main: Boolean
+    merging_adds_nothing: Boolean
+    -- The same question with the start of the branch as the base. It notices
+    -- work that main took back.
+    merging_from_start_adds_nothing: Boolean
+    differs_from_start: Boolean
+
+    state: if not is_readable: open
+        else if ahead = 0 and has_own_commit: merged
+        else if ahead = 0: new
+        else if behind = 0 and not same_content_as_main: open
+        else if has_own_commit and start_is_known and merging_adds_nothing and merging_from_start_adds_nothing and differs_from_start: squashed
+        else: open
+
+    is_in_main: state in {merged, squashed}
+}
+
+value ChangedFile {
+    path: String
+    change: String                      -- git's letter, or ? for an untracked one
+    lines_added: Integer?               -- absent for a binary or a repository inside
+    lines_deleted: Integer?
+}
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+contract RepositorySearch {
+    find: (roots: Set<String>) -> Set<Repository>
+
+    @invariant Reach
+        -- Every folder below the roots is searched. Links are not followed,
+        -- known caches are skipped, and the search does not go on inside a
+        -- repository that it has found.
+
+    @invariant CurrentOneCounts
+        -- The repository of the current folder is added, wherever it lies. In a
+        -- submodule that is the repository around it.
+
+    @invariant BrokenOneHidesNothing
+        -- A repository that git cannot read is named and left out. The others
+        -- are still shown. With a broken main checkout its linked worktrees
+        -- still are.
+}
+
+contract GitReading {
+    state: (worktree: Worktree) -> WorktreeState
+    standing: (branch: Branch, tip: Commit) -> Standing
+    changes: (worktree: Worktree) -> Set<ChangedFile>
+    blockers_of: (worktree: Worktree, mode: RemovalMode) -> List<Blocker>
+
+    @invariant ListAndRemovalAgree
+        -- The list and whatever removes a worktree ask the same question about
+        -- its blockers, so they cannot disagree.
+
+    @invariant ReadingWritesNothing
+        -- list, go, diff, trash without purge, and clean without yes change no
+        -- file in a repository, fetch nothing and leave no temporary file.
+
+    @invariant SettingsHideNothing
+        -- No setting of the owner may hide a file or a commit that would be
+        -- lost. Merge drivers are not trusted when asking whether work is in main.
+
+    @invariant CallerPointsNowhereElse
+        -- Variables such as GIT_DIR in the caller's environment do not lead to
+        -- another repository.
+}
+
+contract GitChanging {
+    fetch: (repository: Repository) -> FetchResult
+    fast_forward: (repository: Repository, commit: Commit) -> Boolean
+    merge: (repository: Repository, branch: Branch) -> Commit
+
+    @invariant OneAtATime
+        -- Only one wtt removes, restores or purges in a repository at a time.
+        -- Another waits for config.wait_for_other_wtt and then gives up.
+
+    @invariant AsPlainGit
+        -- A change to main or a merge gives what plain git gives, with the
+        -- owner's filters, merge drivers, attributes and rename settings.
+
+    @invariant NeverAsks
+        -- Nothing asks for a password. An ssh command that the owner set is used
+        -- as it is.
+
+    @invariant NeverPushes
+        -- No command writes to origin.
+
+    @invariant PrunesNothing
+        -- A fetch deletes no tag and no branch of origin that is still known
+        -- here, whatever the settings say.
+}
+
+contract ProgramSearch {
+    inside: (path: String) -> Set<Program>
+
+    @invariant WholeAnswerOrNone
+        -- A program is inside when its current folder or an open file is. An
+        -- answer counts only if the search went well and shows wtt itself.
+        -- Otherwise it is unknown who is inside, and that blocks.
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum WorktreeState { main | new | merged | squashed | open | unknown | detached }
+
+-- The JSON writes other_disk with a hyphen.
+enum BlockerKind {
+    main | locked | nested | other_disk | missing | busy | unknown
+    | changed | untracked | ignored | hidden | submodule | commits | operation
+    | recent
+}
+
+-- force passes what the trash can keep. clean takes only what is finished and rests.
+enum RemovalMode { plain | force | clean }
+
+-- The JSON writes no_remote with a hyphen.
+enum UpdateOutcome { updated | current | ahead | no_remote | unreachable | diverged | blocked }
+
+enum FetchResult { fetched | no_remote | unreachable | blocked }
+
+enum AgentState { working | blocked | done | idle | error | unknown }
+
+enum ChangeKind { new_worktree | remove_worktree | land_worktree | clean_up | update_main | restore_worktree }
+
+enum PanelKind { none | waiting | reading | trash_list | name_entry | question }
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+entity Branch {
+    repository: Repository
+    name: String
+    place: local | origin
+    tip: Commit
+}
+
+entity Worktree {
+    repository: Repository
+    -- What is below .github/worktrees if it lies there, else its folder's name.
+    -- That of a main checkout is the repository's.
+    name: String
+    path: String
+    is_main_checkout: Boolean
+
+    -- in_place: where it belongs, a worktree like any other
+    -- halfway: a removal or a restore has begun and has not ended
+    -- trashed: moved to the trash, whole, and it can be restored
+    -- purging: its deletion has begun, so it is not whole any more
+    -- purged: deleted for good
+    status: in_place | halfway | trashed | purging | purged
+
+    transitions status {
+        in_place -> halfway
+        halfway -> trashed
+        halfway -> in_place
+        halfway -> purging
+        trashed -> halfway
+        trashed -> purging
+        purging -> purged
+        terminal: purged
+    }
+
+    -- What git knows. During a rebase or a bisect the branch is the one that it
+    -- began on. A branch without a commit has a name and no Branch.
+    branch_name: String?
+    branch: Branch?
+    is_in_operation_on_branch: Boolean
+    head: Commit?
+    head_moved_at: Timestamp?
+    standings: Set<Standing>            -- one for each tip of main
+
+    -- What is found out each time that somebody asks. Nothing here is remembered.
+    folder: present | missing           -- missing: gone, or something else is there
+    lies_in_trash: Boolean
+    foreign_lock: String?               -- the reason of a lock that is not wtt's
+    on_disk_of_repository: Boolean
+    changed_files: Set<String>
+    untracked_files: Set<String>
+    ignored_files: Set<String>          -- without the known caches
+    hidden_files: Set<String>           -- on disk, but git was told not to look at them
+    submodules: Set<String>             -- set up, or taken down with git data left
+    operations: Set<String>             -- rebase, am, merge, merge autostash, cherry-pick, revert, bisect
+    -- Commits that go when this worktree and its branch go: no other local
+    -- branch, tag or main of origin has them. Those left behind on a detached
+    -- HEAD count. Amended and rebased ones do not, since they have a successor.
+    commits_only_in_it: Set<Commit>
+    -- Worktrees inside this folder, and repositories inside that have worktrees elsewhere.
+    nested: Set<String>
+    programs_inside: Set<Program>
+    programs_are_known: Boolean
+    unanswered: Set<String>             -- every question that got no answer, that one too
+    size_on_disk: Integer?              -- only on demand, absent if it cannot be measured
+
+    note: TrashNote? with worktree = this
+
+    qualified_name: join_names(repository.name, name)    -- black box: REPO/NAME
+
+    state: if branch_name = null: detached
+        else if is_in_operation_on_branch: open
+        else if repository.main_name = null: unknown
+        else if branch_name = repository.main_name: main
+        else if branch = null: new
+        else if standings.all(s => s.state = merged): merged
+        else if standings.all(s => s.state = new): new
+        else if standings.all(s => s.is_in_main): squashed
+        else: open
+
+    is_finished: state in {merged, squashed}
+    has_work_for_main: state = open
+
+    is_main: is_main_checkout or (branch_name != null and branch_name = repository.main_name)
+
+    -- Never passed, not even by force.
+    is_held: is_main
+        or foreign_lock != null
+        or nested.count > 0
+        or not on_disk_of_repository
+        or folder = missing
+        or programs_inside.count > 0
+        or unanswered.count > 0
+
+    has_unsaved_files: changed_files.count > 0
+        or untracked_files.count > 0
+        or ignored_files.count > 0
+        or hidden_files.count > 0
+        or submodules.count > 0
+
+    -- The trash keeps all of this, so force may pass it.
+    would_lose_something: has_unsaved_files
+        or operations.count > 0
+        or commits_only_in_it.count > 0
+
+    -- Commits that only it has are what lands, so they block only a merged one.
+    -- A new one can land if main has a merge of this very commit under this
+    -- branch's name: that is a landing that was cut off.
+    can_land: not repository.uses_reftable
+        and not is_held
+        and not has_unsaved_files
+        and operations.count = 0
+        and (state = open
+            or (state = merged and commits_only_in_it.count = 0)
+            or (state = new and branch != null and main_has_merge_of(repository, branch)))
+
+    -- HEAD moved less than a day ago, or it is not known when it did.
+    moved_recently: head_moved_at = null or head_moved_at + config.rest_before_clean > now
+
+    -- The branch moves in this moment if HEAD is on it and they disagree.
+    is_steady: branch = null or is_in_operation_on_branch or head = branch.tip
+
+    -- The exact ways to name one. A path works too, except for go.
+    answers_to(word): name = word or branch_name = word or qualified_name = word
+
+    invariant NoteExactlyWhileAway {
+        (status in {halfway, trashed, purging}) implies note != null
+    }
+
+    invariant PlacedHasNoNote {
+        status = in_place implies note = null
+    }
+}
+
+-- All that a restore needs. It moves with the repository: the path in it is
+-- kept relative to the repository, so a moved or copied one restores into itself.
+entity TrashNote {
+    worktree: Worktree
+    trash_id: String                    -- the name, and a short form of the time
+    original_path: String
+    branch_name: String?
+    branch_tip: Commit?
+    was_on_branch: Boolean              -- false when detached or during a rebase or bisect
+    head: Commit?
+    removed_at: Timestamp
+    branch_was_shared: Boolean          -- another worktree had the branch too
+
+    branch_now: find_branch(worktree.repository, branch_name)    -- black box: the local one of this name
+
+    head_stayed: worktree.head = head
+
+    -- Once the folder is back and somebody has moved HEAD, the branch is left alone.
+    needs_branch: worktree.lies_in_trash or (was_on_branch and head_stayed)
+
+    -- Not when an earlier restore has put HEAD on it already.
+    branch_is_elsewhere: needs_branch
+        and branch_now != null
+        and branch_now.tip != branch_tip
+        and worktree.branch != branch_now
+
+    branch_is_taken: needs_branch
+        and not branch_was_shared
+        and worktree.repository.in_place.any(w => w != worktree and w.folder = present and w.branch_name = branch_name)
+
+    -- Another branch differs only in case, or git cannot keep both names (a and a/b).
+    branch_name_clashes: clashes(worktree.repository.local_branches, branch_name)    -- black box
+
+    path_is_taken: worktree.lies_in_trash and something_is_at(original_path)    -- black box
+
+    -- The nearest folder above that exists is writable and on the trash's disk.
+    way_back_is_open: not worktree.lies_in_trash or can_receive(original_path)    -- black box
+
+    can_go_back: worktree.folder = present
+        and not path_is_taken
+        and way_back_is_open
+        and (branch_name = null or not (branch_is_elsewhere or branch_is_taken or branch_name_clashes))
+}
+
+-- One question to origin for its branches. It moves nothing local.
+entity OriginFetch {
+    repository: Repository
+    started_at: Timestamp
+    status: running | ended
+    result: FetchResult when status = ended
+
+    transitions status {
+        running -> ended
+        terminal: ended
+    }
+}
+
+-- One attempt to bring the local main up to date with origin.
+entity MainUpdate {
+    repository: Repository
+    fetch: OriginFetch
+    status: fetching | settled
+    outcome: UpdateOutcome when status = settled
+    new_commits: Integer when status = settled
+
+    transitions status {
+        fetching -> settled
+        terminal: settled
+    }
+
+    -- Nothing may be built on main as it is now.
+    stops_work: outcome in {diverged, blocked}
+    needs_attention: outcome in {diverged, blocked, unreachable}
+}
+
+entity NewRequest {
+    repository: Repository
+    name: String
+    fetch: OriginFetch
+    update: MainUpdate?
+    status: fetching | updating | made | refused
+
+    transitions status {
+        fetching -> updating
+        fetching -> refused
+        updating -> made
+        updating -> refused
+        terminal: made, refused
+    }
+
+    is_origin_asked: fetch.status = ended
+    is_main_settled: update != null and update.status = settled
+}
+
+entity Landing {
+    worktree: Worktree
+    branch: Branch
+    fetch: OriginFetch
+    update: MainUpdate?                 -- only when main has the work already
+    -- advancing: main has the work, and is brought up to date
+    -- in_main: main has the work, the worktree is still there
+    -- finished: the worktree is in the trash too
+    -- worktree_kept: main has the work, but something keeps the worktree
+    status: fetching | advancing | in_main | finished | worktree_kept | refused
+    merge_commit: Commit?               -- absent when main had the work already
+
+    transitions status {
+        fetching -> in_main
+        fetching -> advancing
+        fetching -> refused
+        advancing -> in_main
+        advancing -> refused
+        in_main -> finished
+        in_main -> worktree_kept
+        terminal: finished, worktree_kept, refused
+    }
+
+    is_origin_asked: fetch.status = ended
+    worktree_is_away: worktree.status = trashed
+    is_main_settled: update != null and update.status = settled
+}
+
+-- The full-screen list. It is one for each start without a command.
+entity Screen {
+    caller: Caller
+    status: open | leaving | left
+    -- Names come first, then the facts of each, and the sizes last.
+    reading: names | facts | sizes | done
+    selected: Worktree?
+    chosen: Worktree?                   -- where the shell goes when the screen is left
+    filter: String
+    is_typing: Boolean
+    panel: PanelKind
+    asked_change: ChangeKind?           -- what the open question would do
+    asked_about: Worktree?
+    asked_name: String?
+    running_change: ChangeKind?
+
+    transitions status {
+        open -> leaving
+        open -> left
+        leaving -> left
+        leaving -> open
+        terminal: left
+    }
+
+    is_idle: running_change = null
+
+    invariant QuestionNamesItsChange {
+        panel = question implies asked_change != null
+    }
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- WTT_ROOT can name several other folders.
+    search_roots: Set<String> = { "~/Programming" }
+    new_worktree_folder: String = ".github/worktrees"
+    -- Folders that tools can fill again. Ignored ones of these names block nothing.
+    known_caches: Set<String> = { "target", "node_modules", ".venv", "__pycache__" }
+
+    trash_retention: Duration = 14.days
+    rest_before_clean: Duration = 1.day
+    fetch_limit: Duration = 30.seconds
+    fetch_stop_grace: Duration = 2.seconds
+    wait_for_other_wtt: Duration = 30.seconds
+
+    names_shown_per_blocker: Integer = 10
+    move_milliseconds: Integer = 200
+    mark_step_milliseconds: Integer = 150
+}
+
+------------------------------------------------------------
+-- Rules: finding one worktree
+------------------------------------------------------------
+
+rule GoToWorktree {
+    when: GoTo(caller, word)
+
+    -- An exact name wins. A part, in any case, finds linked worktrees before
+    -- main checkouts, since a repository's name is in REPO/NAME of all of its own.
+    let exact = Worktree where not lies_in_trash and answers_to(word)
+    let linked = Worktree where not lies_in_trash and folder = present and not is_main_checkout and holds_part(qualified_name, branch_name, word)
+    let checkouts = Worktree where not lies_in_trash and folder = present and is_main_checkout and holds_part(qualified_name, branch_name, word)
+    let found = if exact.count > 0: exact else if linked.count > 0: linked else: checkouts
+
+    ensures:
+        if found.count = 1 and found.all(w => w.folder = present):
+            for worktree in found:
+                PathGiven(caller: caller, worktree: worktree)
+        else:
+            -- None, more than one, or its folder is gone. All that matched are named.
+            NothingChosen(caller: caller, matches: found)
+}
+
+rule ShowDiff {
+    when: ShowDiff(caller, worktree, with_patch)
+
+    requires: worktree.folder = present
+    requires: worktree.repository.main_name != null
+    requires: worktree.head != null
+
+    -- From the latest place where it left main to the files as they are now,
+    -- with untracked ones as new files. A branch that shares no history fails.
+    let base = place_where_it_left(worktree.head, worktree.repository.main_tips)    -- black box
+
+    requires: base != null
+
+    ensures: DiffGiven(
+        caller: caller,
+        base: base,
+        commits: commits_between(base, worktree.head),
+        files: files_changed_since(base, worktree),
+        with_patch: with_patch
+    )
+}
+
+------------------------------------------------------------
+-- Rules: removal
+------------------------------------------------------------
+
+rule RemovalBegins {
+    when: RemoveWorktree(worktree, mode)
+
+    requires: worktree.status = in_place
+    requires: not worktree.repository.uses_reftable
+    requires: not worktree.is_held
+    requires: worktree.is_steady
+    requires: mode = force or not worktree.would_lose_something
+    requires: mode != clean or (worktree.is_finished and not worktree.moved_recently)
+
+    let shared = worktree.repository.in_place.any(w => w != worktree and w.branch_name = worktree.branch_name)
+    let trash_id = new_trash_id(worktree.name, now)    -- black box: nothing in this trash has it
+
+    ensures:
+        TrashNote.created(
+            worktree: worktree,
+            trash_id: trash_id,
+            original_path: worktree.path,
+            branch_name: worktree.branch_name,
+            branch_tip: worktree.branch?.tip,
+            was_on_branch: worktree.branch_name != null and not worktree.is_in_operation_on_branch,
+            head: worktree.head,
+            removed_at: now,
+            branch_was_shared: worktree.branch_name != null and shared
+        )
+        worktree.status = halfway
+        worktree.path = place_in_trash(worktree.repository, trash_id)
+        worktree.lies_in_trash = true
+        FolderMovedToTrash(worktree: worktree, mode: mode)
+
+    @guidance
+        -- The note comes first and goes last, and the folder moves in one step.
+        -- So after a kill at any point the worktree is in its place or can be
+        -- restored. What blocks is looked at again right before the move.
+}
+
+rule RemovalRefused {
+    when: RemoveWorktree(worktree, mode)
+
+    requires: worktree.status = in_place
+    requires: worktree.repository.uses_reftable
+        or worktree.is_held
+        or not worktree.is_steady
+        or (mode != force and worktree.would_lose_something)
+        or (mode = clean and (not worktree.is_finished or worktree.moved_recently))
+
+    -- Nothing has changed.
+    ensures: Refused(worktree: worktree, blockers: blockers_of(worktree, mode))
+}
+
+-- Whoever came in between the last look and the move is still in the folder.
+rule RemovalUndone {
+    when: FolderMovedToTrash(worktree, mode)
+
+    requires: worktree.status = halfway
+    requires: worktree.programs_inside.count > 0 or not worktree.programs_are_known
+
+    ensures:
+        worktree.status = in_place
+        worktree.path = worktree.note.original_path
+        worktree.lies_in_trash = false
+        not exists worktree.note
+        Refused(worktree: worktree, blockers: blockers_of(worktree, mode))
+}
+
+rule RemovalEnds {
+    when: FolderMovedToTrash(worktree, mode)
+
+    requires: worktree.status = halfway
+    requires: worktree.programs_are_known and worktree.programs_inside.count = 0
+
+    let branch = worktree.branch
+    let passed = blockers_of(worktree, mode)
+    let is_elsewhere = worktree.repository.in_place.any(w => w != worktree and w.branch_name = worktree.branch_name)
+
+    ensures: worktree.status = trashed
+    -- HEAD lets go of the branch and stays at its commit.
+    ensures: worktree.branch = null
+    ensures:
+        if not worktree.is_in_operation_on_branch:
+            worktree.branch_name = null
+    -- Every commit that only this worktree has is held against git's own clean-up.
+    ensures: CommitsHeld(worktree: worktree)
+    ensures:
+        if exists branch:
+            if is_elsewhere:
+                BranchStays(worktree: worktree, branch: branch)
+            else:
+                not exists branch
+    ensures: WorktreeTrashed(worktree: worktree, passed_by_force: passed)
+    -- What is old in the trash of this repository goes with the next removal.
+    ensures: PurgeTrash(worktree.repository, config.trash_retention)
+
+    @guidance
+        -- A branch that somebody moves in this moment stays as well, and the
+        -- answer says so. It is not a failure.
+}
+
+-- A removal or restore that was cut off is first put back whole, then begun again.
+rule RemovalResumed {
+    when: RemoveWorktree(worktree, mode)
+
+    requires: worktree.status = halfway
+    requires: worktree.note.can_go_back
+
+    ensures: PutBack(worktree)
+    ensures: RemoveWorktree(worktree, mode)
+}
+
+rule RemovalOfTrashedRefused {
+    when: RemoveWorktree(worktree, mode)
+
+    requires: worktree.status in {trashed, purging}
+
+    ensures: AlreadyInTrash(worktree: worktree, trash_id: worktree.note.trash_id)
+}
+
+------------------------------------------------------------
+-- Rules: restore
+------------------------------------------------------------
+
+rule RestoreBegins {
+    when: RestoreWorktree(worktree)
+
+    requires: worktree.status = trashed
+    requires: worktree.note.can_go_back
+
+    ensures: worktree.status = halfway
+    ensures: PutBack(worktree)
+}
+
+rule RestoreResumed {
+    when: RestoreWorktree(worktree)
+
+    requires: worktree.status = halfway
+    requires: worktree.note.can_go_back
+
+    ensures: PutBack(worktree)
+}
+
+rule RestoreRefused {
+    when: RestoreWorktree(worktree)
+
+    requires: worktree.status in {halfway, trashed}
+    requires: not worktree.note.can_go_back
+
+    -- Says what is in the way and how to move it away. Nothing is overwritten,
+    -- and nothing has changed.
+    ensures: RestoreNotPossible(worktree: worktree)
+}
+
+rule RestoreOfPurgingRefused {
+    when: RestoreWorktree(worktree)
+
+    requires: worktree.status = purging
+
+    -- It is not whole any more. Only a purge can end it.
+    ensures: RestoreNotPossible(worktree: worktree)
+}
+
+rule WorktreePutBack {
+    when: PutBack(worktree)
+
+    requires: worktree.status = halfway
+
+    let note = worktree.note
+    let branch_is_gone = note.branch_name != null and note.branch_tip != null and note.branch_now = null
+    let goes_on_branch = note.was_on_branch and note.head_stayed
+    let was_moved = note.was_on_branch and not note.head_stayed
+
+    -- Each part is looked at by itself, since any of them may be back already.
+    ensures:
+        worktree.status = in_place
+        worktree.lies_in_trash = false
+        worktree.path = note.original_path
+        if branch_is_gone:
+            Branch.created(
+                repository: worktree.repository,
+                name: note.branch_name,
+                place: local,
+                tip: note.branch_tip
+            )
+        -- A HEAD that somebody has moved since stays where it is, off the branch.
+        if goes_on_branch:
+            worktree.branch_name = note.branch_name
+            worktree.branch = find_branch(worktree.repository, note.branch_name)
+        if was_moved:
+            HeadStaysDetached(worktree: worktree, branch_name: note.branch_name)
+        CommitsLetGo(worktree: worktree)
+        not exists note
+
+    @guidance
+        -- Edits, ignored files, the branch's log, a rebase or merge in progress
+        -- and the folder's times come back as they were.
+}
+
+------------------------------------------------------------
+-- Rules: purge
+------------------------------------------------------------
+
+-- minimum_age is the retention unless the caller names a number of days. Zero
+-- takes everything.
+rule PurgeBegins {
+    when: PurgeTrash(repository, minimum_age)
+
+    for worktree in repository.in_trash where note.removed_at + minimum_age < now or minimum_age = 0.days or status = purging:
+        requires: not repository.worktrees.any(w => w != worktree and lies_in(w.path, worktree.path))
+        requires: worktree.programs_are_known and worktree.programs_inside.count = 0
+        ensures: worktree.status = purging
+        ensures: DeleteTrashedFolder(worktree)
+
+    @guidance
+        -- One that cannot be deleted is named, and the others still go. What
+        -- lies in the trash but was not put there by wtt is never touched, links
+        -- are not followed, and a disk mounted inside stops the purge of that one.
+}
+
+rule PurgeEnds {
+    when: DeleteTrashedFolder(worktree)
+
+    requires: worktree.status = purging
+
+    -- git forgets it last, so a purge that was cut off is found again.
+    ensures:
+        CommitsLetGo(worktree: worktree)
+        worktree.status = purged
+        WorktreePurged(worktree: worktree)
+}
+
+------------------------------------------------------------
+-- Rules: clean
+------------------------------------------------------------
+
+-- Without a yes the finished ones are only shown, in two groups: those that can
+-- go, and those that something keeps.
+rule CleanShown {
+    when: CleanUp(caller, is_confirmed)
+
+    requires: not is_confirmed
+
+    let finished = Worktree where status = in_place and is_finished
+
+    ensures: FinishedShown(
+        caller: caller,
+        can_go: finished where not is_held and not would_lose_something and not moved_recently,
+        kept: finished where is_held or would_lose_something or moved_recently
+    )
+}
+
+rule CleanDone {
+    when: CleanUp(caller, is_confirmed)
+
+    requires: is_confirmed
+
+    for worktree in Worktree where status = in_place and is_finished and not is_held and not would_lose_something and not moved_recently:
+        ensures: RemoveWorktree(worktree, clean)
+}
+
+------------------------------------------------------------
+-- Rules: asking origin
+------------------------------------------------------------
+
+rule FetchNotTried {
+    when: fetch: OriginFetch.created
+
+    requires: not fetch.repository.has_origin or not fetch.repository.keeps_origin_apart
+
+    ensures:
+        fetch.status = ended
+        fetch.result = if fetch.repository.has_origin: blocked else: no_remote
+}
+
+rule OriginAnswered {
+    when: OriginAnswers(fetch, is_success)
+
+    requires: fetch.status = running
+    requires: fetch.repository.has_origin and fetch.repository.keeps_origin_apart
+
+    ensures:
+        fetch.status = ended
+        fetch.result = if is_success: fetched else: unreachable
+}
+
+rule FetchTimesOut {
+    when: fetch: OriginFetch.started_at + config.fetch_limit <= now
+
+    requires: fetch.status = running
+
+    -- git gets config.fetch_stop_grace to tidy up, then nothing of it is left running.
+    ensures:
+        fetch.status = ended
+        fetch.result = unreachable
+}
+
+-- Whoever stops the program does not want it to go on with the last known state.
+rule FetchStopped {
+    when: CallerStopsFetch(fetch)
+
+    requires: fetch.status = running
+
+    ensures:
+        fetch.status = ended
+        fetch.result = blocked
+}
+
+------------------------------------------------------------
+-- Rules: bringing main up to date
+------------------------------------------------------------
+
+rule UpdateEveryMain {
+    when: UpdateMains(caller, repositories)
+
+    -- One that fails does not stop the others. The command fails as a whole if
+    -- any of them is diverged, blocked or unreachable.
+    for repository in repositories:
+        ensures:
+            let fetch = OriginFetch.created(repository: repository, started_at: now, status: running)
+            MainUpdate.created(repository: repository, fetch: fetch, status: fetching)
+}
+
+rule FetchLeadsToUpdate {
+    when: fetch: OriginFetch.status transitions_to ended
+
+    for update in MainUpdate where fetch = fetch and status = fetching:
+        ensures: SettleUpdate(update)
+}
+
+rule UpdateSettles {
+    when: SettleUpdate(main_update)
+
+    requires: main_update.status = fetching
+    requires: main_update.fetch.status = ended
+
+    let repository = main_update.repository
+    let asked = main_update.fetch.result
+    let own = repository.commits_only_here
+    let missing = repository.commits_only_on_origin
+
+    -- Compared after the fetch, with the last known main of origin.
+    let compared =
+        if repository.main_name = null: blocked
+        else if not repository.has_local_main: current
+        else if not repository.has_origin_main: ahead
+        else if own = 0 and missing = 0: current
+        else if missing = 0: ahead
+        else if own > 0: diverged
+        else if main_can_move(repository): updated
+        else: blocked
+    let is_moved = compared = updated and asked in {fetched, unreachable}
+
+    ensures:
+        main_update.status = settled
+        main_update.new_commits = if is_moved: missing else: 0
+        main_update.outcome =
+            if asked = no_remote: no_remote
+            else if asked = blocked: blocked
+            else if asked = unreachable and compared not in {diverged, blocked}: unreachable
+            else: compared
+        if is_moved:
+            for main in repository.local_branches where name = repository.main_name:
+                main.tip = origin_tip(repository)
+
+    @guidance
+        -- main_can_move is false when there is no local main, it is checked out in
+        -- two folders, its folder is missing, an operation such as a rebase holds
+        -- it, a git lock is in the way, or a file there would be overwritten,
+        -- tracked or not. Then no file and no branch has changed. Where main is
+        -- checked out, its files move with it.
+}
+
+------------------------------------------------------------
+-- Rules: a new worktree
+------------------------------------------------------------
+
+-- A name is free if no branch here or on origin has it in any case, no local
+-- branch is above or below it, nothing is at its place, git knows no worktree
+-- there, no worktree is on an unborn branch of that name, and the place is not
+-- inside another worktree.
+
+rule NewWorktreeRequested {
+    when: MakeWorktree(repository, name)
+
+    requires: is_branch_name(name)
+    requires: repository.has_main_checkout
+    requires: name_is_free(repository, name)
+
+    ensures:
+        let fetch = OriginFetch.created(repository: repository, started_at: now, status: running)
+        NewRequest.created(repository: repository, name: name, fetch: fetch, status: fetching)
+}
+
+-- The name is asked for again before main moves, since the fetch may have
+-- brought a branch of this name.
+rule NewNameStillFree {
+    when: request: NewRequest.is_origin_asked
+
+    requires: request.status = fetching
+    requires: request.fetch.status = ended
+    requires: name_is_free(request.repository, request.name)
+
+    ensures:
+        let update = MainUpdate.created(repository: request.repository, fetch: request.fetch, status: fetching)
+        request.update = update
+        request.status = updating
+        SettleUpdate(update)
+}
+
+rule NewNameTakenMeanwhile {
+    when: request: NewRequest.is_origin_asked
+
+    requires: request.status = fetching
+    requires: request.fetch.status = ended
+    requires: not name_is_free(request.repository, request.name)
+
+    -- Main has not moved.
+    ensures: request.status = refused
+}
+
+rule NewWorktreeMade {
+    when: request: NewRequest.is_main_settled
+
+    let start = starting_commit(request.repository)    -- black box: the local main, else origin's
+
+    requires: request.status = updating
+    requires: request.update.status = settled
+    requires: start != null
+    requires: not request.update.stops_work
+
+    ensures:
+        let branch = Branch.created(
+            repository: request.repository,
+            name: request.name,
+            place: local,
+            tip: start
+        )
+        Worktree.created(
+            repository: request.repository,
+            name: request.name,
+            path: join_path(request.repository.path, config.new_worktree_folder, request.name),
+            is_main_checkout: false,
+            status: in_place,
+            branch_name: request.name,
+            branch: branch,
+            is_in_operation_on_branch: false,
+            head: start,
+            head_moved_at: now,
+            folder: present,
+            lies_in_trash: false
+        )
+    ensures: request.status = made
+    -- The main checkout does not show the folder of worktrees as untracked.
+    ensures: WorktreeFolderExcluded(repository: request.repository)
+    ensures:
+        if request.update.outcome = unreachable:
+            StartedFromLastKnownMain(request: request)
+
+    @guidance
+        -- A post-checkout hook that fails leaves a whole worktree and a warning.
+        -- Any other failure takes away the branch and the folders that were made.
+}
+
+rule NewWorktreeRefused {
+    when: request: NewRequest.is_main_settled
+
+    requires: request.status = updating
+    requires: request.update.status = settled
+    requires: request.update.stops_work
+        or starting_commit(request.repository) = null
+
+    -- Neither a branch nor a folder is left behind.
+    ensures: request.status = refused
+}
+
+------------------------------------------------------------
+-- Rules: landing
+------------------------------------------------------------
+
+-- A landing that was cut off is run again. Main may have the merge already then,
+-- and no second one is made. Whether it can land is asked before the fetch, so
+-- that a refusal changes nothing, and after it, since it can take long.
+
+rule LandingBegins {
+    when: LandWorktree(worktree)
+
+    requires: worktree.status = in_place
+    requires: worktree.can_land
+
+    ensures:
+        let fetch = OriginFetch.created(repository: worktree.repository, started_at: now, status: running)
+        Landing.created(worktree: worktree, branch: worktree.branch, fetch: fetch, status: fetching)
+}
+
+rule LandingResumed {
+    when: LandWorktree(worktree)
+
+    requires: worktree.status = halfway
+    requires: worktree.note.can_go_back
+
+    ensures: PutBack(worktree)
+    ensures: LandWorktree(worktree)
+}
+
+rule LandingRefusedAtOnce {
+    when: LandWorktree(worktree)
+
+    requires: worktree.status = in_place
+    requires: not worktree.can_land
+
+    -- Squashed, new, detached, unknown and main are each refused with the reason.
+    ensures: Refused(worktree: worktree, blockers: blockers_of(worktree, plain))
+}
+
+-- Main moves to the merge in one step, also when origin is ahead. So a conflict
+-- is known before any file or branch has changed. Without an answer from origin
+-- it goes on from the last known main and says so.
+rule LandingMerges {
+    when: landing: Landing.is_origin_asked
+
+    let worktree = landing.worktree
+    let repository = worktree.repository
+
+    requires: landing.status = fetching
+    requires: landing.fetch.status = ended
+    requires: landing.fetch.result != blocked
+    requires: worktree.can_land
+    requires: worktree.has_work_for_main
+    requires: repository.main_tips.count = 1
+    requires: merges_cleanly(repository, landing.branch)
+    requires: main_can_move(repository)
+
+    ensures:
+        let merge = Commit.created(
+            subject: merge_message(landing.branch.name),    -- black box: Merge branch 'NAME'
+            committed_at: now,
+            parents: repository.main_tips + { landing.branch.tip }
+        )
+        landing.merge_commit = merge
+        landing.status = in_main
+        for main in repository.local_branches where name = repository.main_name:
+            main.tip = merge
+
+    @guidance
+        -- The commit is that of git merge --no-ff, with main as the first parent,
+        -- and signed if the owner's settings say so. The pre-merge-commit and
+        -- commit-msg hooks do not run, and are named if there are any.
+}
+
+rule LandingFindsWorkInMain {
+    when: landing: Landing.is_origin_asked
+
+    let worktree = landing.worktree
+
+    requires: landing.status = fetching
+    requires: landing.fetch.status = ended
+    requires: landing.fetch.result != blocked
+    requires: worktree.can_land
+    requires: not worktree.has_work_for_main
+
+    ensures:
+        let update = MainUpdate.created(repository: worktree.repository, fetch: landing.fetch, status: fetching)
+        landing.update = update
+        landing.status = advancing
+        SettleUpdate(update)
+}
+
+rule LandingRefused {
+    when: landing: Landing.is_origin_asked
+
+    let worktree = landing.worktree
+    let repository = worktree.repository
+
+    requires: landing.status = fetching
+    requires: landing.fetch.status = ended
+    requires: landing.fetch.result = blocked
+        or not worktree.can_land
+        or (worktree.has_work_for_main and (repository.main_tips.count != 1 or not merges_cleanly(repository, landing.branch) or not main_can_move(repository)))
+
+    -- A conflict names the files. No file, index or branch has changed.
+    ensures: landing.status = refused
+}
+
+rule LandingAdvanced {
+    when: landing: Landing.is_main_settled
+
+    requires: landing.status = advancing
+    requires: landing.update.status = settled
+    requires: not landing.update.stops_work
+
+    ensures: landing.status = in_main
+}
+
+rule LandingNotAdvanced {
+    when: landing: Landing.is_main_settled
+
+    requires: landing.status = advancing
+    requires: landing.update.status = settled
+    requires: landing.update.stops_work
+
+    ensures: landing.status = refused
+}
+
+rule LandedWorktreeGoes {
+    when: landing: Landing.status transitions_to in_main
+
+    ensures: RemoveWorktree(landing.worktree, plain)
+}
+
+rule LandingEnds {
+    when: landing: Landing.worktree_is_away
+
+    requires: landing.status = in_main
+
+    ensures: landing.status = finished
+}
+
+-- The answer has the merge commit and what is in the way. A second run ends it.
+rule LandingKeepsWorktree {
+    when: Refused(worktree, blockers)
+
+    let landing = landing_in_main(worktree)    -- black box: the one that is in_main now, if any
+
+    requires: exists landing
+    requires: landing.status = in_main
+
+    ensures: landing.status = worktree_kept
+}
+
+------------------------------------------------------------
+-- Rules: the screen
+------------------------------------------------------------
+
+rule ScreenOpens {
+    when: StartWithoutCommand(caller)
+
+    -- A script that forgot the command gets the usage instead.
+    requires: caller.can_type
+
+    ensures: Screen.created(
+        caller: caller,
+        status: open,
+        reading: names,
+        filter: "",
+        is_typing: false,
+        panel: none
+    )
+}
+
+rule NamesRead {
+    when: NamesArrive(screen)
+    requires: screen.reading = names
+    -- What was known stays on the screen until the new answers are here. The
+    -- selection stays on its worktree, or on the row in its place.
+    ensures: screen.reading = facts
+}
+
+rule FactsRead {
+    when: FactsArrive(screen)
+    requires: screen.reading = facts
+    ensures: screen.reading = sizes
+}
+
+rule SizesRead {
+    when: SizesArrive(screen)
+    requires: screen.reading = sizes
+    ensures: screen.reading = done
+}
+
+rule RowSelected {
+    when: SelectRow(screen, worktree)
+
+    requires: screen.status = open
+    requires: screen.panel = none
+    -- Shown are those whose REPO/NAME or branch holds the filter, in any case.
+    requires: holds_part(worktree.qualified_name, worktree.branch_name, screen.filter)
+
+    ensures: screen.selected = worktree
+}
+
+rule FilterTyped {
+    when: TypeFilter(screen, text)
+
+    requires: screen.status = open
+    requires: screen.panel = none
+
+    -- While one types, letters are text. Moving and entering still work.
+    ensures: screen.is_typing = true
+    ensures: screen.filter = text
+}
+
+rule TypingEnds {
+    when: EndTyping(screen)
+
+    requires: screen.is_typing
+
+    -- The filter stays until it is cleared.
+    ensures: screen.is_typing = false
+}
+
+rule NameAsked {
+    when: AskForNew(screen)
+
+    requires: screen.panel = none and not screen.is_typing
+    requires: screen.is_idle
+
+    ensures: screen.panel = name_entry
+}
+
+rule NewQuestionAsked {
+    when: NameTyped(screen, name)
+
+    requires: screen.panel = name_entry
+    requires: name != ""
+
+    -- In the repository of the selected row, else in that of the current folder.
+    ensures:
+        screen.asked_change = new_worktree
+        screen.asked_name = name
+        screen.panel = question
+}
+
+-- Remove and land. The question names what is in the way as soon as it is known.
+rule WorktreeQuestionAsked {
+    when: AskAboutSelected(screen, change)
+
+    requires: change in {remove_worktree, land_worktree}
+    requires: screen.panel = none and not screen.is_typing
+    requires: screen.selected != null
+    requires: screen.is_idle
+
+    ensures:
+        screen.asked_change = change
+        screen.asked_about = screen.selected
+        screen.panel = question
+}
+
+rule UpdateQuestionAsked {
+    when: AskForUpdate(screen)
+
+    requires: screen.panel = none and not screen.is_typing
+    requires: screen.is_idle
+
+    ensures:
+        screen.asked_change = update_main
+        screen.panel = question
+}
+
+rule CleanQuestionAsked {
+    when: AskForClean(screen)
+
+    requires: screen.panel = none and not screen.is_typing
+    requires: screen.is_idle
+
+    let can_go = Worktree where status = in_place and is_finished and not is_held and not would_lose_something and not moved_recently
+
+    ensures:
+        if can_go.count > 0:
+            screen.asked_change = clean_up
+            screen.panel = question
+        else:
+            screen.panel = reading
+}
+
+rule TrashShown {
+    when: ShowTrash(screen)
+
+    requires: screen.panel = none and not screen.is_typing
+
+    ensures: screen.panel = trash_list
+}
+
+rule RestoreQuestionAsked {
+    when: ChooseFromTrash(screen, worktree)
+
+    requires: screen.panel = trash_list
+
+    ensures:
+        screen.asked_change = restore_worktree
+        screen.asked_about = worktree
+        screen.panel = question
+}
+
+rule DetailsShown {
+    when: ShowDetails(screen)
+
+    requires: screen.panel = none and not screen.is_typing
+
+    -- The diff of the selected one. It waits for the answer, and can be closed meanwhile.
+    ensures: screen.panel = waiting
+}
+
+rule DetailsArrive {
+    when: DetailsReady(screen)
+    requires: screen.panel = waiting
+    ensures: screen.panel = reading
+}
+
+rule KeysShown {
+    when: ShowKeys(screen)
+    requires: screen.panel = none and not screen.is_typing
+    ensures: screen.panel = reading
+}
+
+rule PanelClosed {
+    when: ClosePanel(screen)
+    requires: screen.panel in {waiting, reading, trash_list, name_entry}
+    ensures: screen.panel = none
+}
+
+rule QuestionConfirmed {
+    when: AnswerQuestion(screen, is_yes)
+
+    requires: screen.panel = question
+    requires: is_yes
+    requires: screen.is_idle
+
+    let change = screen.asked_change
+    let subject = screen.asked_about
+    let name = screen.asked_name
+    let repository = screen.selected?.repository ?? screen.caller.current_repository
+
+    ensures:
+        screen.running_change = change
+        screen.panel = none
+        screen.asked_change = null
+        screen.asked_about = null
+        screen.asked_name = null
+        if change = new_worktree:
+            MakeWorktree(repository, name)
+        else if change = remove_worktree:
+            RemoveWorktree(subject, plain)
+        else if change = land_worktree:
+            LandWorktree(subject)
+        else if change = clean_up:
+            CleanUp(screen.caller, true)
+        else if change = update_main:
+            UpdateMains(screen.caller, Repository)
+        else if change = restore_worktree:
+            RestoreWorktree(subject)
+}
+
+-- Any key but y does nothing.
+rule QuestionDeclined {
+    when: AnswerQuestion(screen, is_yes)
+
+    requires: screen.panel = question
+    requires: not is_yes
+
+    ensures:
+        screen.panel = none
+        screen.asked_change = null
+        screen.asked_about = null
+        screen.asked_name = null
+}
+
+rule ChangeEnds {
+    when: ChangeAnswered(screen, is_success)
+
+    requires: screen.running_change != null
+
+    -- The list is read again. What a change remarked although it was done, such
+    -- as a branch that stays, is shown in a panel too. A refusal opens a panel
+    -- with what is in the way, and then a screen that was about to be left
+    -- stays. An update always shows how each main is, and does not keep the
+    -- screen. A new or restored worktree is selected, and the filter is cleared
+    -- so that nothing hides it.
+    let is_update = screen.running_change = update_main
+    let shows_new_row = is_success and screen.running_change in {new_worktree, restore_worktree}
+    let was_leaving = screen.status = leaving
+
+    ensures: screen.running_change = null
+    ensures:
+        if screen.reading != names:
+            screen.reading = names
+    ensures:
+        if shows_new_row:
+            screen.filter = ""
+    ensures:
+        if is_update or not is_success:
+            screen.panel = reading
+    ensures:
+        if was_leaving:
+            if is_success or is_update:
+                NothingKeepsScreen(screen)
+            else:
+                RefusalKeepsScreen(screen)
+}
+
+rule ScreenLeftAfterChange {
+    when: NothingKeepsScreen(screen)
+
+    requires: screen.status = leaving
+
+    ensures: screen.status = left
+}
+
+rule ScreenStaysForRefusal {
+    when: RefusalKeepsScreen(screen)
+
+    requires: screen.status = leaving
+
+    ensures:
+        screen.status = open
+        screen.chosen = null
+}
+
+rule WorktreeEntered {
+    when: EnterSelected(screen)
+
+    requires: screen.status = open
+    requires: screen.panel = none
+    requires: screen.selected != null
+
+    let worktree = screen.selected
+
+    ensures:
+        if worktree.folder = present:
+            screen.chosen = worktree
+            if screen.running_change = null:
+                screen.status = left
+            else:
+                -- What changes something comes to its end first.
+                screen.status = leaving
+        else:
+            -- It has gone meanwhile. The screen says so and reads the list again.
+            screen.reading = names
+            WorktreeIsGone(screen: screen, worktree: worktree)
+}
+
+rule ScreenLeft {
+    when: LeaveScreen(screen)
+
+    requires: screen.status = open
+    requires: screen.panel = none
+
+    ensures:
+        if screen.running_change = null:
+            screen.status = left
+        else:
+            screen.status = leaving
+}
+
+-- Ctrl-C, a signal, or a terminal that is gone. A change that runs is stopped,
+-- and what it leaves half way can be ended by running it again.
+rule ScreenInterrupted {
+    when: InterruptScreen(screen)
+
+    requires: screen.status in {open, leaving}
+
+    ensures:
+        screen.status = left
+        screen.chosen = null
+        screen.running_change = null
+}
+
+rule ChosenPathGiven {
+    when: screen: Screen.status transitions_to left
+
+    requires: screen.chosen != null
+
+    ensures: PathGiven(caller: screen.caller, worktree: screen.chosen)
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+-- Those that cannot be written as an expression over one moment:
+--   - Nothing that exists only in a worktree goes away without being named.
+--     After any run of commands each file and commit is in place, restorable
+--     from the trash, or was named before it went.
+--   - Main only ever fast-forwards.
+--   - A command that was killed at any step can be run again and ends its work.
+
+invariant MainCheckoutStays {
+    for worktree in Worktree:
+        worktree.is_main_checkout implies worktree.status = in_place
+}
+
+invariant TrashIdsAreUnique {
+    for a in TrashNote:
+        for b in TrashNote:
+            a != b and a.worktree.repository = b.worktree.repository implies a.trash_id != b.trash_id
+}
+
+invariant TrashedIsInTrash {
+    for worktree in Worktree:
+        worktree.status = trashed implies worktree.lies_in_trash
+}
+
+invariant LocalBranchNamesAreUnique {
+    for a in Branch:
+        for b in Branch:
+            a != b and a.repository = b.repository and a.place = b.place implies a.name != b.name
+}
+
+------------------------------------------------------------
+-- Actor Declarations
+------------------------------------------------------------
+
+actor Person {
+    identified_by: Caller where can_type and not wants_json
+}
+
+actor Script {
+    identified_by: Caller where wants_json
+}
+
+actor AnyCaller {
+    identified_by: Caller where can_type or not can_type
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+-- wtt list, go, diff
+surface WorktreeList {
+    facing caller: AnyCaller
+
+    let listed = Worktree where status = in_place or (status = halfway and not lies_in_trash)
+
+    exposes:
+        for worktree in listed:
+            worktree.repository.path
+            worktree.name
+            worktree.path
+            worktree.branch_name
+            worktree.head
+            worktree.is_main_checkout
+            worktree.state
+            worktree.is_finished
+            worktree.standings
+            worktree.changed_files.count
+            worktree.untracked_files.count
+            worktree.ignored_files.count
+            worktree.hidden_files
+            worktree.submodules
+            worktree.operations
+            worktree.commits_only_in_it
+            worktree.nested
+            worktree.foreign_lock
+            for program in worktree.programs_inside:
+                program.name
+                program.pid
+                program.pane.name
+                program.pane.state
+            worktree.unanswered
+            worktree.size_on_disk
+
+    provides:
+        StartWithoutCommand(caller) when caller.can_type
+        GoTo(caller, word)
+        for worktree in listed:
+            ShowDiff(caller, worktree, with_patch)
+
+    contracts:
+        demands RepositorySearch
+        demands GitReading
+        demands ProgramSearch
+
+    @guarantee MainCheckoutsOnRequest
+        -- list leaves out main checkouts unless all of them are asked for. Sizes
+        -- are measured only on request.
+
+    @guarantee UnknownIsNeverEmpty
+        -- What could not be found out is shown as unknown, never as zero or none.
+
+    @guarantee AheadAndBehind
+        -- These count the head against main. With a diverged main they count
+        -- against the local one.
+}
+
+-- wtt remove, restore, clean, trash, land
+surface WorktreeCare {
+    facing caller: AnyCaller
+
+    let in_trash = Worktree where status in {halfway, trashed, purging} and lies_in_trash
+
+    exposes:
+        for worktree in in_trash:
+            worktree.note.trash_id
+            worktree.repository.path
+            worktree.note.original_path
+            worktree.note.branch_name
+            worktree.note.head
+            worktree.note.removed_at
+            worktree.size_on_disk
+
+    provides:
+        for worktree in Worktree:
+            RemoveWorktree(worktree, mode)
+            RestoreWorktree(worktree)
+            LandWorktree(worktree)
+        CleanUp(caller, is_confirmed)
+        for repository in Repository:
+            PurgeTrash(repository, minimum_age)
+
+    contracts:
+        demands GitChanging
+
+    @guarantee NamesItExactly
+        -- A worktree goes by its name, branch, REPO/NAME or path. Whatever
+        -- matches more than one changes nothing, and all matches are named. One in
+        -- the trash goes by its ID, REPO/ID, or by the names that it had.
+
+    @guarantee RefusalSaysWhy
+        -- A refusal names each kind of blocker, up to
+        -- config.names_shown_per_blocker of its names in text and all in JSON,
+        -- and what to do about it. Force is offered only if it would be enough.
+}
+
+-- wtt new, update
+surface MainAndNew {
+    facing caller: AnyCaller
+
+    exposes:
+        for update in MainUpdate:
+            update.repository.path
+            update.repository.main_name
+            update.outcome when update.status = settled
+            update.new_commits when update.status = settled
+            update.needs_attention when update.status = settled
+        for request in NewRequest:
+            request.status
+        for landing in Landing:
+            landing.status
+            landing.merge_commit
+
+    provides:
+        UpdateMains(caller, repositories)
+        for repository in Repository:
+            MakeWorktree(repository, name)
+        for fetch in OriginFetch:
+            CallerStopsFetch(fetch) when fetch.status = running
+
+    timeout:
+        FetchTimesOut
+}
+
+-- What every command promises, whoever starts it.
+surface CommandAnswers {
+    facing script: Script
+
+    exposes:
+        script.wants_json
+
+    @guarantee OneDocument
+        -- With JSON each command prints one document on standard output, also
+        -- when it fails: then the reason is in it, with blockers or matches if
+        -- there are any.
+
+    @guarantee ExitCode
+        -- 0 when it was done, 1 when it was not, 2 for wrong usage.
+
+    @guarantee PlainWhenNotSeen
+        -- A pipe, JSON, or a set NO_COLOR gets no colour, no frame and no escape
+        -- sequence. The words are the same.
+
+    @guarantee HostileNamesAreHarmless
+        -- A line break or control character in a name is shown in a readable
+        -- form and is never obeyed by the terminal. A path that is given to the
+        -- shell is exact.
+}
+
+-- git, seen as the party that answers a fetch
+surface OriginAnswer {
+    facing asked: Repository
+
+    context fetch: OriginFetch where repository = asked and status = running
+
+    exposes:
+        fetch.started_at
+
+    provides:
+        OriginAnswers(fetch, is_success)
+}
+
+-- wtt without a command
+surface WorktreeScreen {
+    facing person: Person
+
+    context screen: Screen where caller = person
+
+    exposes:
+        screen.reading
+        screen.selected.path
+        screen.selected.programs_inside
+        screen.filter
+        screen.is_typing
+        screen.panel
+        screen.asked_change
+        screen.asked_about
+        screen.asked_name
+        screen.running_change
+
+    provides:
+        EndTyping(screen) when screen.is_typing
+        SelectRow(screen, worktree) when screen.panel = none
+        TypeFilter(screen, text) when screen.panel = none
+        EnterSelected(screen) when screen.panel = none and screen.selected != null
+        ShowDetails(screen) when screen.panel = none
+        AskForNew(screen) when screen.panel = none and screen.is_idle
+        NameTyped(screen, name) when screen.panel = name_entry
+        AskAboutSelected(screen, change) when screen.panel = none and screen.is_idle
+        AskForClean(screen) when screen.panel = none and screen.is_idle
+        AskForUpdate(screen) when screen.panel = none and screen.is_idle
+        ShowTrash(screen) when screen.panel = none
+        ChooseFromTrash(screen, worktree) when screen.panel = trash_list
+        ShowKeys(screen) when screen.panel = none
+        AnswerQuestion(screen, is_yes) when screen.panel = question
+        ClosePanel(screen) when screen.panel in {waiting, reading, trash_list, name_entry}
+        LeaveScreen(screen) when screen.panel = none
+        InterruptScreen(screen)
+
+    @guarantee AsksBeforeItChanges
+        -- Nothing changes without a question that says what will happen, and only
+        -- y answers it. Pasted text is never taken for a command. One change runs
+        -- at a time, and the list stays usable meanwhile.
+
+    @guarantee ColoursHaveOneMeaning
+        -- Green means finished, amber means something is in the way, red means
+        -- something went wrong. An agent that ph knows has its own mark by state.
+        -- Everything else is plain, dim or in the glow of the frame.
+
+    @guarantee MotionNeverMakesAnyoneWait
+        -- Things move for config.move_milliseconds, and marks turn every
+        -- config.mark_step_milliseconds. Keys count at once. With NO_COLOR
+        -- nothing moves, and nothing is sent while nothing changes.
+
+    @guarantee TerminalGivenBack
+        -- However the screen ends, the terminal is as it was. Standard output
+        -- gets only the chosen path, or nothing. The exit code is 0 when it was
+        -- left, 130 for Ctrl-C, 129 when the terminal is gone, and 128 and the
+        -- number of the signal when one ended it.
+
+    @guarantee OwnProgramsDoNotCount
+        -- What the screen itself runs never shows up as a program in the way.
+}
+
+-- The answers that the screen waits for
+surface ScreenNews {
+    facing viewer: Person
+
+    context screen: Screen where caller = viewer and status != left
+
+    provides:
+        NamesArrive(screen) when screen.reading = names
+        FactsArrive(screen) when screen.reading = facts
+        SizesArrive(screen) when screen.reading = sizes
+        DetailsReady(screen) when screen.panel = waiting
+        ChangeAnswered(screen, is_success) when screen.running_change != null
+}
+
+-- wtt shell
+surface ShellFunction {
+    facing person: Person
+
+    exposes:
+        person.current_repository
+
+    @guarantee ChangesTheFolder
+        -- The zsh function that wtt shell prints enters the folder that go or the
+        -- screen gives. An answer that is no folder is shown as it is, a failure
+        -- keeps its exit code, and every other command runs unchanged.
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+open question "A removal that was cut off lies half way in the trash, and after 14 days a purge deletes it like a finished one, although its branch may still be there. Is that intended? Specified as the code does it."
+open question "clean --yes lists a worktree whose removal failed for another reason than a blocker under finished, beside those that it removed. Should it be under kept? The code leaves it under finished and reports the error."
+open question "The folders ~/Programming and .github/worktrees and the 14 days are fixed in the code, and only the first can be changed, by WTT_ROOT. Are the others the owner's rule or defaults to be opened up? Specified as config."
+open question "Linux has code for moving folders but is not tried, says the README. Is it a supported system?"

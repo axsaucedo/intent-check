@@ -1,0 +1,10 @@
+FAIL live      d shows the commits, the files and the text that git says a worktree has changed, without entering it  (screen_diff, 1.3 s)
+    line 38: OSError: out of pty devices
+
+1 checks, 1 failed, 1 s. Answers from: live 1, recorded 0, published 0, rule 0
+FAIL live      diff names the commits and every file that differs from where the branch left main  (diff, 2.7 s)
+    line 1115: AssertionError: 
+    got  'af02fda862585e1bb06f8e60debc3c062539ba9e'
+    want '7c80c5db5fc948891d63d496143535836c74f253'
+
+1 checks, 1 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0

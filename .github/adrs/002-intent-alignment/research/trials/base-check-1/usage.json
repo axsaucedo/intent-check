@@ -1,0 +1,1 @@
+{"usd": 3.5, "turns": 52, "models": {"claude-opus-5-6": {"inputTokens": 36, "cacheCreationInputTokens": 280976, "cacheReadInputTokens": 3016229, "outputTokens": 32272}}}
