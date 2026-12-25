@@ -21,7 +21,7 @@ cd intent-log/demo
 claude --plugin-dir ../plugins/intent-check "/intent-check"
 ```
 
-The demo is a notes program of 70 lines. Its four tests pass. We planted three faults, and the agent finds a fourth that we had not seen: exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`.
+The demo is a notes program of 70 lines. Its four tests pass. We planted three faults, and the agent finds a fourth that we had not seen: exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in a minute and a half the agent breaks the export in two ways, and the tests notice neither.
 
 ## Install
 
