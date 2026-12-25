@@ -1,6 +1,6 @@
 # Walkthrough
 
-Paste any block into any shell, in any folder and in any order. All paths are those of the checkout on this Mac, `intent-log`. The commands take less than a minute in all. The rest is reading.
+After "Set up", paste any block into any shell, in any folder and in any order. All paths are those of the checkout on this Mac, `intent-log`. The commands take less than a minute in all. The rest is reading.
 
 ## What it is
 
@@ -166,7 +166,7 @@ cd tmp/till
 
 ### 8. Break something and prove it again
 
-Prove the one intent. Then turn the change round in `tmp/till/till.sh` and prove it again.
+Prove the one intent. Then swap the two numbers of the subtraction in `tmp/till/till.sh` and prove it again.
 
 ```sh
 sh docs/walkthrough/demo.sh
@@ -181,7 +181,7 @@ sed -i '' 's/$1 - $2/$2 - $1/' tmp/till/till.sh
 
 *`intents prove paying-2`, twice, then `intents list paying-2`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader. It is in `docs/walkthrough/08-broken.svg`.*
 
-**Right:** `t02` passes, then fails in red, and `last passed` still has the time of the first run.
+**Right:** `t02` passes, then fails in red, and `last passed` still has a time, though the test has just failed.
 
 **Broken:** `passed` twice, or the time is gone.
 
@@ -201,9 +201,9 @@ sed -i '' 's/the total, for/the total and the date, for/' tmp/till/intents.md
 
 *`intents looked, then intents list --changed`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader. It is in `docs/walkthrough/09-changed.svg`.*
 
-**Right:** only `adding-2`, with an amber `changed`. Its test does not look for a date, so somebody has to look again.
+**Right:** the first answer has both. The second has only `adding-2`, with an amber `changed`. Its test does not look for a date, so somebody has to look again.
 
-**Broken:** an empty list, or `adding-1` in it.
+**Broken:** the second answer is empty, or has `adding-1` in it.
 
 ### 10. Add an intent with a mistake, and find it
 
@@ -305,7 +305,7 @@ With `--json`, or into a pipe, there is no colour and no drawing.
 sh docs/walkthrough/demo.sh
 cd tmp/till
 .venv/bin/intents list paying-2 --json
-.venv/bin/intents | cat
+.venv/bin/intents | /bin/cat
 ```
 
 ![One JSON object, then the counts as plain text](docs/walkthrough/15-plain.svg)
@@ -338,17 +338,12 @@ cd intent-log
 
 It has never been tried on a live project of yours, only on the frozen copy of phactory's page. Start with a copy of one page:
 
-1. Copy a page and its tests. As it stands, this block takes the frozen copies of phactory's page and tests, so that you can see it work. For your own, put your absolute paths in place of the two that begin with `tests/real`. The table needs three columns, and the last two heads must be `How` and `Proof`.
+This block copies a page and its tests to `tmp/mine`, says where they are, loads the page and asks. As it stands it takes the frozen copies of phactory's page and tests, so that you can see it work: the answer is the one of step 2 of the tour.
 
 ```sh
 mkdir -p tmp/mine/tests
 cp tests/real/adrs/features.md tmp/mine/old.md
 cp tests/real/tests/workflows/* tmp/mine/tests/
-```
-
-2. Write `tmp/mine/intents.toml`. The paths in it are seen from its own folder. The last two lines are only an example: name the programs your tests really ask, and the text that marks such a step.
-
-```sh
 cat > tmp/mine/intents.toml <<'END'
 page = "intents.md"
 tests = "tests/*"
@@ -356,19 +351,19 @@ tests = "tests/*"
 [programs]
 tmux = "tmuxcopy"
 END
-```
-
-3. Load the page and ask. With the copies as they stand, the answer is the one of step 2 of the tour.
-
-```sh
 cd tmp/mine
 .venv/bin/intents load tmp/mine/old.md
 .venv/bin/intents
 ```
 
-It writes a new `tmp/mine/intents.md` and leaves `tmp/mine/old.md` as it is. `0 tests` means that the `tests` line matches no file. A program you do not name under `[programs]` never counts as outside. A second `load` is refused, since the page is there already.
+For your own, change three things in it before you paste it:
 
-**What it reads:** `tmp/mine/intents.toml`, the page, the tests, and git's history. **What it writes:** only `add` and `load` write `tmp/mine/intents.md`, and only `looked` and `prove` write `tmp/mine/intents-state.json`. `prove` needs one more line in `tmp/mine/intents.toml`, above `[programs]`, such as `run = "sh {path}"`, and runs your tests with it, so whatever they do is done. Your own page and tests are not touched, since you work on copies.
+- The two paths that begin with `tests/real`: put the absolute paths of your page and your tests there. The table of the page needs three columns, and the last two heads must be `How` and `Proof`.
+- The line below `[programs]`: name the programs your tests really ask, and the text that marks such a step. The paths above it are seen from the folder of `tmp/mine/intents.toml` and can stay.
+
+It writes a new `tmp/mine/intents.md` and leaves `tmp/mine/old.md` as it is. `0 tests` means that the `tests` line matches no file. A program you do not name under `[programs]` never counts as outside. Pasted a second time, the block says that `intents.md` exists, and does not overwrite it.
+
+**What it reads:** `tmp/mine/intents.toml`, the page, the tests, and the history of the git repository the folder is in, which here is this checkout. **What it writes:** only `add` and `load` write `tmp/mine/intents.md`, and only `looked` and `prove` write `tmp/mine/intents-state.json`. `prove` needs one more line in `tmp/mine/intents.toml`, above `[programs]`, such as `run = "sh {path}"`, and runs your tests with it, so whatever they do is done. Your own page and tests are not touched, since you work on copies.
 
 **To undo,** or to begin again, delete the folder:
 
@@ -397,7 +392,7 @@ make -C intent-log test
 
 Add `NAME=c12` to run one. They are in `tests/checks`, and the ones written by somebody who never saw the code are in `holdout`. Read `README.md` first: its "Details" say exactly what each command promises.
 
-This runs every other block of this page and draws every picture anew:
+This runs all the other blocks of this page and draws every picture anew. It also makes and deletes `tmp/mine`, so it stops at once when that folder is there:
 
 ```text
 python3 docs/walkthrough/render.py
