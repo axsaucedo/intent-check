@@ -108,7 +108,7 @@ Claude Code starts a fresh agent for the check by itself. In other agents, start
 | `intent-check` | 5 to 27 minutes | $1.80 to $5.70 |
 | `intent-check break` for three promises | 17 minutes | $2.30 |
 
-Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. A larger one takes longer. On a subscription it counts against your limits.
+Measured on two projects of 2,100 and 4,900 lines of code, on a laptop that was busy, at times very. The longest times are from then. A larger one takes longer. On a subscription it counts against your limits.
 
 ## What it cannot do
 
