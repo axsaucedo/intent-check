@@ -1,9 +1,0 @@
-ok   rule      list --json has exactly the fields of ADR-002  (fields, 1.3 s)
-
-1 checks, 0 failed, 1 s. Answers from: live 0, recorded 0, published 0, rule 1
-FAIL live      size is what du counts, and null when nobody asked or du could not look  (size, 1.4 s)
-    line 933: AssertionError: w
-    got  3756032
-    want 3522560
-
-1 checks, 1 failed, 1 s. Answers from: live 1, recorded 0, published 0, rule 0
