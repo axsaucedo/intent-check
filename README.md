@@ -9,7 +9,7 @@ There is no program to run and nothing to maintain but your page.
 
 ## An example
 
-[jrpcx](https://github.com/axsaucedo/jrpcx) is a small Python library that calls JSON-RPC servers. It has 319 tests, and all of them pass.
+[jrpcx](https://github.com/axsaucedo/jrpcx), by the same author, is a small Python library that calls JSON-RPC servers. It has 319 tests, and all of them pass.
 
 `intent-infer` took 3 minutes and wrote [this page](example/INTENT.md). Two of its 25 promises:
 
@@ -25,9 +25,9 @@ There is no program to run and nothing to maintain but your page.
 >
 > **8. No test would notice if headers, login details, timeouts or network errors stopped working.** [...] **Wrong side:** `test`
 >
-> **10. Several README examples fail or find nothing when copied.** `client.call("tools/call", name=..., arguments=...)` raises `TypeError`, already in the Quick Start [...] **Wrong side:** `document`
+> **10. Several README examples fail or find nothing when copied.** `client.call("tools/call", name=..., arguments=...)` raises `TypeError`, already in the Quick Start [...] **Wrong side:** `document`. For named arguments to `call` `not decided` [...]
 
-The agent found these by reading. [A script](example/try.py) tries the eight that are about the library and not about its tests, and all eight are real:
+Each problem also says how sure the agent is: `seen` if it ran it and saw it, `read` if it follows from the code. These were all `read`. [A script](example/try.py), which needs [uv](https://docs.astral.sh/uv/), tries the eight that are about the library and not about its tests, and all eight are real:
 
 ```
 4. timeout=0.5 on a call that takes 2 s
@@ -40,44 +40,46 @@ In real use you would correct the page before the check. Here nobody did, so bot
 
 ## Install
 
-**Claude Code,** 2.1.275 or later:
+**Claude Code,** 2.1.292 or later:
 
 ```sh
-claude plugin install intent --marketplace axsaucedo/intent-log
+claude plugin install intent-check --marketplace axsaucedo/intent-log
 ```
 
 **Copilot CLI:**
 
 ```sh
 copilot plugin marketplace add axsaucedo/intent-log
-copilot plugin install intent@intent-check
+copilot plugin install intent-check@intent-check
 ```
 
 **Codex:**
 
 ```sh
 codex plugin marketplace add axsaucedo/intent-log
-codex plugin add intent@intent-check
+codex plugin add intent-check@intent-check
 ```
 
-**Any other agent that reads skills,** into the project you are in, with Node.js:
+**Any other agent that reads skills,** into the project you are in, with Node.js. It asks which agents you use:
 
 ```sh
 npx skills add axsaucedo/intent-log
 ```
 
-Or copy the two folders in [`plugins/intent/skills`](plugins/intent/skills) to where your agent looks for skills.
+Or copy the two folders in [`plugins/intent-check/skills`](plugins/intent-check/skills) to where your agent looks for skills, for example `~/.claude/skills` or `~/.agents/skills`.
+
+Start a new session afterwards. To update or remove the plugin, use `plugin update` or `plugin uninstall` in Claude Code and Copilot CLI, and `plugin marketplace upgrade` or `plugin remove` in Codex.
 
 ## Use
 
 In the project, in a session of your agent:
 
-1. `/intent-infer` writes `INTENT.md`. If you have such a page already, it leaves it alone and tells you what it would add.
-2. **Read the page and correct it.** It describes what the project does today, mistakes included. It ends with what disagrees and with questions for you.
-3. `/intent-check` writes `INTENT-REPORT.md` and changes nothing else.
+1. `/intent-infer` writes `INTENT.md`. If you have such a page already, also under another name, it leaves it alone and tells you what it would add.
+2. **Read the page, correct it and commit it.** It describes what the project does today, mistakes included. It ends with what disagrees and with questions for you.
+3. `/intent-check` writes `INTENT-REPORT.md` and changes nothing else. The next check writes over it, so commit it if you want to keep it.
 4. Decide for each problem what is wrong: the code, the page, a document or a test.
 
-`/intent-check 3 8` checks only these promises. `/intent-check break 8` also proves the tests: the agent breaks promise 8 in a copy, in two ways, and sees whether a test fails. In Codex a skill starts with `$`, as in `$intent-check`.
+`/intent-check 3 8` checks only these promises. `/intent-check break 8` also proves the tests: the agent breaks promise 8 in a copy, in two ways, and sees whether a test fails. Without a number it takes five promises. A check of some promises writes `INTENT-REPORT-PART.md` and leaves the whole report alone. In Codex a skill starts with `$`, as in `$intent-check`.
 
 Claude Code starts a fresh agent for the check by itself. In other agents, start a new session for it, so that the one who built the project does not judge it.
 
@@ -95,7 +97,7 @@ Measured on two projects of 2,100 and 4,900 lines of code. A larger one takes lo
 
 - **It does not find everything,** and two runs do not find quite the same. It is a review and not a proof, and not a gate for merges.
 - **It cannot know what you want.** That is why you correct the page.
-- **It is an agent that judges.** Trust `seen` more than `read` in a report, and ask for `break` where it matters.
+- **It is an agent that judges.** Trust `seen` more than `read`, and ask for `break` where it matters.
 - **It runs your project's tests and program.** The skills tell the agent to stay away from real accounts and to work in a copy, but that is an instruction and not a sandbox. Do not use it on code that you would not run yourself.
 - **It is little tried.** We ran the skills with Claude Opus on two projects with good documents and many tests. In Copilot CLI and Codex we only tried the installation. Nobody has used it over months.
 

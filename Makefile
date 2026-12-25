@@ -6,4 +6,4 @@ help: ## list the targets
 
 check: ## validate the plugin and the marketplace file
 	claude plugin validate .
-	claude plugin validate plugins/intent
+	claude plugin validate plugins/intent-check

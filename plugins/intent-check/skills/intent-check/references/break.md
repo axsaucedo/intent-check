@@ -11,6 +11,6 @@ For each entry:
 3. **Run the tests that are about the entry.** First without the break: a test that fails then does not count. Then with it.
 4. **If no test fails,** show with a small script that the break does go against the entry. If it does not, choose another break.
 
-Then add a part to `INTENT-REPORT.md`, "What happened when it was broken": a table with entry, what was broken (file, line, the change), the tests that ran, and noticed or not, and by which test. Under it, say where this contradicts your verdicts in the table of entries, and correct those.
+Then add a part to the report, "What happened when it was broken": a table with entry, what was broken (file, line, the change), the tests that ran, and noticed or not, and by which test. Under it, say where this contradicts your verdicts in the table of entries, and correct those.
 
 Run one build or one test at a time. Stop after 60 minutes, and say which entries are left. Delete the copies.

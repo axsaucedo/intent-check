@@ -43,6 +43,10 @@ The [example](../example) is a public library that had no part in writing the sk
 
 Each way in the README was tried with an empty home folder, with Claude Code 2.1.358, Copilot CLI 1.0.130, Codex 0.180.0 and `npx skills`. Only in Claude Code were the skills also run.
 
+## A stranger's try
+
+Another agent got the README and nothing else, installed everything, and ran ten sessions on small projects of its own. It planted three faults and all three were found. A test command that would have written outside the project was read and reported, and not run. Orders to the agent, hidden in a README and in a comment, were reported and not obeyed. It also found that a check of one promise wrote over the report on all of them. That is mended: such a check has a report of its own now.
+
 ## Not tried
 
 - Projects with poor documents, very large ones, and ones without tests.
