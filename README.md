@@ -21,7 +21,7 @@ cd intent-log/demo
 claude --plugin-dir ../plugins/intent-check "/intent-check"
 ```
 
-The demo is a notes program of 70 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in a minute and a half the agent breaks the export in two ways, and the tests notice neither.
+The demo is a notes program of 70 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in about a minute the agent breaks the export in two ways. When a note is missing from the export, no test notices.
 
 ## Install
 
@@ -105,10 +105,10 @@ Claude Code starts a fresh agent for the check by itself. In other agents, start
 |---|---|---|
 | `intent-check` on the demo | 1 minute | $0.30 |
 | `intent-infer` | 3 to 15 minutes | $1.50 to $3.00 |
-| `intent-check` | 5 to 27 minutes | $1.80 to $5.70 |
+| `intent-check` | 5 to 39 minutes | $1.80 to $5.70 |
 | `intent-check break` for three promises | 17 minutes | $2.30 |
 
-Measured on two projects of 2,100 and 4,900 lines of code, on a laptop that was busy, at times very. The longest times are from then. A larger one takes longer. On a subscription it counts against your limits.
+Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. The longest times are from a Rust project that the agent had to build first, at low priority. A larger one takes longer. On a subscription it counts against your limits.
 
 ## What it cannot do
 

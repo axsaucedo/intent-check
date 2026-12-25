@@ -8,11 +8,11 @@ The test project is a private command-line tool of 4,900 lines of Rust with 166 
 
 | Run | Found | Time |
 |---|---|---|
-| `intent-check` as it is here | 10 of 10 | 27 minutes |
+| `intent-check` as it is here, twice | 10 and 10 of 10 | 27 and 39 minutes |
 | The same before its last changes, twice | 10 and 10 of 10 | 10 and 7 minutes |
 | The one-page instruction we started with, three times | 10, 10 and 10 of 10 | 10 to 30 minutes |
 
-In all three runs of the skill the ten faults are among the ten problems on top, and nothing was written but the report. The last change makes the agent build and test in a copy. That leaves nothing behind and costs more.
+In all four runs of the skill the ten faults are among the ten problems on top, and nothing was written but the report. The last change makes the agent build and test in a copy. That leaves nothing behind and costs more.
 
 We also tried nine existing tools and an agent's built-in review on the same project. Some found all ten too. None beat a plain agent with a one-page instruction, and most leave far more to read. That is why there is no program here. Two tools that use fixed rules and no model found none. Ten faults in one project are too few to rank tools, so we do not.
 
@@ -41,12 +41,12 @@ The skill was then asked to `break` three promises. It made seven breaks in 17 m
 | `intent-infer` on 2,100 lines of Python | 3 minutes | $1.50 |
 | `intent-infer` on 4,900 lines of Rust, before and after the last changes | 7 and 15 minutes | $2.84 and $2.97 |
 | `intent-check` on 2,100 lines of Python, twice | 5 and 5 minutes | $1.89 and $1.76 |
-| `intent-check` on 4,900 lines of Rust, before and after the last changes | 10, 7 and 27 minutes | $2.92, $2.63 and $5.72 |
+| `intent-check` on 4,900 lines of Rust, before and after the last changes | 10 and 7, then 27 and 39 minutes | $2.92 and $2.63, then $5.72 and $4.93 |
 | `intent-check break` for three promises, in Rust | 17 minutes | $2.28 |
-| `intent-check` on the demo, three times | 51 and 58 seconds, once not measured | $0.26, $0.29 and $0.29 |
-| `intent-check break 4` on the demo | 1.5 minutes | $0.34 |
+| `intent-check` on the demo, four times | 51, 58 and 60 seconds, once not measured | $0.26 to $0.31 |
+| `intent-check break 4` on the demo, twice | 88 and 62 seconds | $0.34 and $0.30 |
 
-The laptop was shared with other work. The 15 and the 27 minutes were taken when it was very busy and are too long; we have not repeated them yet. The test for `export` in the demo looked a little different when the two times and the `break` were taken, and had the same fault.
+The laptop was shared with other work. The 15 and the 27 minutes were taken when it was very busy, and the 39 minutes at low priority, so on a free computer they should be shorter. In the first two runs on the demo and the first `break`, the test for `export` was written a little differently and had the same fault.
 
 ## Problems nobody planted
 
