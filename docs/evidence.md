@@ -8,12 +8,13 @@ The test project is a private command-line tool of 4,900 lines of Rust with 166 
 
 | Run | Found | Time |
 |---|---|---|
-| `intent-check` as it is here, twice | 10 and 10 of 10 | 10 and 7 minutes |
+| `intent-check` as it is here | 10 of 10 | 27 minutes |
+| The same before its last changes, twice | 10 and 10 of 10 | 10 and 7 minutes |
 | The instruction that it grew from, three times | 10, 10 and 10 of 10 | 10 to 30 minutes |
 
-In both runs of the final skill all ten faults are among the ten problems on top, and nothing was written but the report.
+In all three runs of the skill the ten faults are among the ten problems on top, and nothing was written but the report. The last change makes the agent build and test in a copy. That leaves nothing behind and takes longer.
 
-We also tried eleven existing tools and an agent's built-in review on the same project. Some found all ten too. None beat a plain agent with a one-page instruction, and most leave far more to read. That is why there is no program here. Two tools that use fixed rules and no model found none. Ten faults in one project are too few to rank tools, so we do not.
+We also tried nine existing tools and an agent's built-in review on the same project. Some found all ten too. None beat a plain agent with a one-page instruction, and most leave far more to read. That is why there is no program here. Two tools that use fixed rules and no model found none. Ten faults in one project are too few to rank tools, so we do not.
 
 ## The page
 
@@ -31,7 +32,7 @@ Another agent, which did not see the verdicts, broke 14 promises in two ways eac
 
 On a page of 20 features of a third project, two checks gave the same verdict for 16. The other four were "yes" against "partly".
 
-The final skill was then asked to `break` three promises. It made seven breaks in 17 minutes. The tests noticed four, one of them by accident, and that agreed with what the check had said about them.
+The skill was then asked to `break` three promises. It made seven breaks in 17 minutes. The tests noticed four, one of them by accident, and that agreed with what the check had said about them.
 
 ## Problems nobody planted
 

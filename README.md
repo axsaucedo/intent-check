@@ -103,11 +103,12 @@ Claude Code starts a fresh agent for the check by itself. In other agents, start
 
 | | Time | List price on Claude Opus |
 |---|---|---|
-| `intent-infer` | 3 to 7 minutes | $1.50 to $2.80 |
-| `intent-check` | 5 to 10 minutes | $1.80 to $2.90 |
+| `intent-check` on the demo | 1 minute | $0.30 |
+| `intent-infer` | 3 to 15 minutes | $1.50 to $3.00 |
+| `intent-check` | 5 to 27 minutes | $1.80 to $5.70 |
 | `intent-check break` for three promises | 17 minutes | $2.30 |
 
-Measured on two projects of 2,100 and 4,900 lines of code. A larger one takes longer. On a subscription it counts against your limits.
+Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. A larger one takes longer. On a subscription it counts against your limits.
 
 ## What it cannot do
 
