@@ -2,7 +2,9 @@
 set -eu
 trials=tmp/trials
 to=$trials/work/$1; from=$trials/bench/$2; shift 2
-rm -rf "$to"; cp -Rc "$from" "$to"; rm -rf "$to/tmp"
+rm -rf "$to"; mkdir -p "$to"
+# Not tmp, where checks of the bench may be running.
+find "$from" -mindepth 1 -maxdepth 1 ! -name tmp -exec cp -Rc {} "$to/" \;
 [ $# -eq 0 ] || cp "$@" "$to/"
 g() { git -C "$to" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 [ -d "$to/.git" ] || g init -q -b main
