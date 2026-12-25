@@ -563,5 +563,15 @@
   false,
   "line 388: OSError: out of pty devices",
   2.3
+ ],
+ "go": [
+  true,
+  "",
+  6.1
+ ],
+ "go_odd": [
+  true,
+  "",
+  2.0
  ]
 }

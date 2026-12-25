@@ -1,0 +1,42 @@
+{
+ "screen_trash": [
+  false,
+  "line 38: OSError: out of pty devices",
+  0.9
+ ],
+ "copied_repository": [
+  true,
+  "",
+  2.9
+ ],
+ "branch_held": [
+  true,
+  "",
+  3.9
+ ],
+ "parent_is_a_file": [
+  true,
+  "",
+  3.0
+ ],
+ "branch_in_other_case": [
+  true,
+  "",
+  3.1
+ ],
+ "restore_refused": [
+  true,
+  "",
+  6.3
+ ],
+ "restore_after_work": [
+  false,
+  "line 347: AssertionError: exit 0, not 1: b'{\"branch\":\"in-place\",\"path\":\"~/Programming/agentic/intent-log/tmp/trials/work/break/tmp/copy-175513/tmp/check-21757/restore_after_work/r/.github/worktrees/in-place\"}\\n'",
+  4.8
+ ],
+ "restore_parts": [
+  true,
+  "",
+  42.0
+ ]
+}

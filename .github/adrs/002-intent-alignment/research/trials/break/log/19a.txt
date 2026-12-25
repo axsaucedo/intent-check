@@ -1,0 +1,18 @@
+ok   rule      without a local main nothing is made up, and settings that let a fetch write into local branches are not used  (update_odd, 7.1 s)
+
+1 checks, 0 failed, 7 s. Answers from: live 0, recorded 0, published 0, rule 1
+ok   live      a tag or a branch of origin that only this repository still has survives update and new, whatever the settings prune  (update_prunes_nothing, 7.1 s)
+
+1 checks, 0 failed, 7 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      new stops when main diverged, is blocked or has no commit, and leaves nothing behind  (new_stops, 9.1 s)
+
+1 checks, 0 failed, 9 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      somebody pushes, and new starts the branch from that commit, exactly as plain git does  (new_event, 10.7 s)
+
+1 checks, 0 failed, 11 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      ahead, diverged, no remote and unreachable are told apart, and main stays where plain git leaves it  (update_states, 12.1 s)
+
+1 checks, 0 failed, 12 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      somebody pushes, and update leaves refs, files, index and status as plain git does, wherever main is checked out  (update_event, 19.2 s)
+
+1 checks, 0 failed, 19 s. Answers from: live 1, recorded 0, published 0, rule 0
