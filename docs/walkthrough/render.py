@@ -110,6 +110,9 @@ def run(block):
 
 
 def main():
+    # The last block deletes this folder, and somebody may have a trial of their own in it.
+    if (ROOT / "tmp/mine").exists():
+        sys.exit(f"{ROOT}/tmp/mine is there. Delete it first if you do not need it.")
     failed = 0
     for number, (block, picture) in enumerate(STEP.findall((ROOT / "WALKTHROUGH.md").read_text()), 1):
         start = time.monotonic()
