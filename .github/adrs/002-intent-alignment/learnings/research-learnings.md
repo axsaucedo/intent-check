@@ -9,3 +9,6 @@
 - 2026-12-25: Hooks and servers of a plugin run outside the sandbox of a session. They were switched off for every trial.
 - 2026-12-25: A workflow in a headless session is cut ten minutes after the last turn unless `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` is raised.
 - 2026-12-25: cargo-mutants cannot delete an argument from a call, so it cannot make the fault that the hollow check on pruning lets through. An agent made it in its first try.
+- 2026-12-25: On the clean worktree-tool the plain agent named 28 problems. The five tried by hand are real. The worst: Ctrl-C during `wtt land` leaves main half written. A useful report needs a short top, since 28 are too many to read.
+- 2026-12-25: A binary copied over `target/release/wtt` is not what `cargo build` leaves there, so a break has to be made in the source when the checks run through cargo. The first try to confirm break 6a said "passes" for that reason.
+- 2026-12-25: The blind breaking could go on without its agent after the restart, since the agent had written its breaks and its driver as scripts.
