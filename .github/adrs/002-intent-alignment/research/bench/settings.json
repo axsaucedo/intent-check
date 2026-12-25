@@ -47,7 +47,8 @@
     "~/.cargo/bin",
     "~/.pyenv",
     "~/.pixi",
-    "~/.local/share/uv"
+    "~/.local/share/uv",
+    "~/.cargo/config.toml"
    ],
    "allowWrite": [
     "@FOLDER@",
