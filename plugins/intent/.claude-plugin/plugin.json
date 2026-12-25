@@ -1,0 +1,16 @@
+{
+  "name": "intent",
+  "version": "1.0.0",
+  "description": "Write down what a project is meant to do on one page, then let a fresh agent check the project and its tests against it.",
+  "author": {
+    "name": "Alejandro Saucedo"
+  },
+  "license": "MIT",
+  "keywords": [
+    "intent",
+    "specification",
+    "drift",
+    "tests",
+    "review"
+  ]
+}
