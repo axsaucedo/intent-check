@@ -11,7 +11,7 @@ Try the steps in order, in one shell. Each builds on the ones before it. The com
 ![The parts of intents: the page, the tests, git and intents.toml go into the tool, which prints an answer and writes the page and intents-state.json](docs/walkthrough/architecture.svg)
 
 - **It reads** the page, the tests, `intents.toml` (where they are and how to run one) and, for commits and new ids, git.
-- **`page.py`** reads the tables. **`tests.py`** reads what each test claims in its `ref:` line and looks for something behind the claim. **`git.py`** asks git. **`cli.py`** has the commands. **`look.py`** draws the answer.
+- **`page.py`** reads the tables. **`tests.py`** reads what each test claims, in a line such as `# ref: program bc`, and looks for something behind the claim. **`git.py`** asks git. **`config.py`** reads `intents.toml` and keeps the state. **`cli.py`** has the commands. **`look.py`** draws the answer.
 - **State** is two files in your project, both for git: the page, and `intents-state.json` with when somebody last looked and when each test last passed.
 - **Not there on purpose:** no server, no database, no cache, no library. Every command reads everything again.
 
@@ -39,6 +39,12 @@ export PATH="$PWD/.venv/bin:$PATH"
 
 ## Feature tour
 
+Three words come back in every answer. They say who wrote the expected answer of an intent's tests:
+
+- **outside:** at least one test asks a real program, or uses a recording, a specification or the like, and the tool finds that in the test.
+- **own:** there are tests, but the agent wrote all their answers, or a test claims more than the tool can find in it.
+- **nothing:** no test proves it.
+
 ### 1. See every screen
 
 Every command of the tool, one after the other, on a small made-up project. This is the one to judge by eye.
@@ -49,11 +55,11 @@ make look
 
 ![The help and the first answers of the tool in purple neon on a very dark ground](docs/walkthrough/01-look.svg)
 
-*`make look`, plain white text, a bar that jumps or leaves a rest behind, or a cursor that is gone at the end.100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+*`make look`, the first 48 rows, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
 
-**Right:** the first 48 rows, 
+**Right:** a purple tile with the count, a bar that fills once and settles, purple ids, blue code, and calm space between things.
 
-**Broken:** a purple tile with the count, a bar that fills once and settles, purple ids, blue code, and calm space between things.
+**Broken:** plain white text, a bar that jumps or leaves a rest behind, or a cursor that is gone at the end.
 
 ### 2. Load phactory's page
 
@@ -75,7 +81,7 @@ intents
 
 ### 3. See through a claim
 
-Both tests say that their answer comes from tmux. Only one of them asks tmux.
+Both tests say that their answer comes from tmux. Only one of them asks tmux. The sign is the word `tmuxcopy` in a step, as `intents.toml` of this project says.
 
 ```sh
 intents tests c02 d02
@@ -83,11 +89,11 @@ intents tests c02 d02
 
 ![Two tests that claim a program; c02 counts as outside, d02 counts as own](docs/walkthrough/03-claims.svg)
 
-*`intents tests c02 d02`, both have the same verdict.100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+*`intents tests c02 d02`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
 
-**Right:** 
+**Right:** `c02` counts as outside, `d02` as own, each with the reason beside it.
 
-**Broken:** `c02` counts as outside, `d02` as own, each with the reason beside it.
+**Broken:** both have the same verdict.
 
 ### 4. Find what nothing proves
 
@@ -115,11 +121,11 @@ intents tests --unlinked
 
 ![Three workflows that no intent names: d29, m05 and u09](docs/walkthrough/05-unlinked.svg)
 
-*`intents tests --unlinked`, a test in the list that has an intent.100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+*`intents tests --unlinked`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
 
-**Right:** 
+**Right:** `d29`, `m05` and `u09`, each with no intents.
 
-**Broken:** `d29`, `m05` and `u09`, each with no intents.
+**Broken:** a test in the list that has an intent.
 
 ### 6. Read a small project
 
@@ -312,11 +318,20 @@ intents list --own
 
 It has never been tried on a live project of yours, only on the frozen copy of phactory's page. Start with a copy of one page:
 
-1. Make an empty folder, copy a page with a table into it as `old.md`, and copy the folder of its tests beside it. The table needs three columns, and the last two heads must be `How` and `Proof`.
-2. Write an `intents.toml` there with `page = "intents.md"` and `tests = "tests/*"`, as in the README. Without its `[programs]` part, every test that claims a program counts as own.
-3. Run `intents load old.md`, then `intents`.
+1. Make an empty folder, copy a page with a table into it as `old.md`, and copy its test files into a folder `tests` in it. The table needs three columns, and the last two heads must be `How` and `Proof`.
+2. Write an `intents.toml` there. The last two lines are only an example: name the programs your tests really ask, and the text that marks such a step.
 
-**What it reads:** `intents.toml`, the page, the tests, and git's history if the folder is in a repository. **What it writes:** only `add` and `load` write the page, and only `looked` and `prove` write `intents-state.json`. `prove` also runs your tests, by the `run` line you wrote, so whatever they do is done. **To undo:** delete the folder. In a repository, `git checkout` the page and delete `intents-state.json` and `intents.toml`.
+   ```toml
+   page = "intents.md"
+   tests = "tests/*"
+
+   [programs]
+   tmux = "tmuxcopy"
+   ```
+
+3. Run `intents load old.md`, then `intents`. It writes a new `intents.md` and leaves `old.md` as it is. `0 tests` means that the `tests` line matches no file. A program you do not name under `[programs]` never counts as outside.
+
+**What it reads:** `intents.toml`, the page, the tests, and git's history if the folder is in a repository. **What it writes:** only `add` and `load` write the page, and only `looked` and `prove` write `intents-state.json`. `prove` needs one more line in `intents.toml`, such as `run = "sh {path}"`, and runs your tests with it, so whatever they do is done. **To undo:** delete the folder. Your own page and tests are not touched, since you work on copies.
 
 Giving phactory's real page its ids changes nearly every line of its tables once, so do it when no other branch touches that page.
 
@@ -325,8 +340,8 @@ Giving phactory's real page its ids changes nearly every line of its tables once
 - **"Outside" is a lower bar than truth.** The tool sees that a test asks a real program or opens a recording. It does not see whether the test compares with the answer.
 - **Findings match by shared words only.** "Loading" does not find "load". Expect it to miss things.
 - **A mistyped test name without a digit goes unseen.** It reads as ordinary text.
-- **The size of an intent** is copied from phactory's rows. Whether it is right for other projects, only use will show.
-- **Only you can judge the look.** Nobody has seen it under ph's shader. These pictures do not have it.
+- **How much one intent covers** is copied from the rows of phactory's page. Whether that suits other projects, only use will show.
+- **Only you can judge the look.** Nobody has seen it in ph, whose shader adds a glow to the screen. These pictures do not have it.
 - There is no page in a browser, no editor and no watching of files.
 
 ## If something looks wrong
