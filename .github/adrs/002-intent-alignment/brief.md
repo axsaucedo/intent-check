@@ -1,3 +1,10 @@
+> **Corrected on 2026-12-25, on the owner's word: "This time I do want to validate the research / ADR piece before we move towards implementation. Ensure you are following /workflow-automations:repo-new-adr-rpi."** Where the text below differs, this holds:
+>
+> - Every `proposed-*.md` waits for the owner's own approval before its work starts. No worker reviews or approves one in his place.
+> - First `research/proposed-research.md`, then stop. No spike and no desk research before he approves it.
+> - After the research: a findings note for the round, then `adrs/proposed-adrs.md` together with `WHAT-IT-COULD-BE.md`, then stop. Three ADRs at most, each decision with one-line options and a recommendation, marked proposed until he has decided.
+> - Then `plan/proposed-plan.md`, then stop. No build before he approves the plan.
+
 # Brief: start again, as a framework for alignment with intent
 
 From the overseeing session, on the owner's word of 2026-12-25. He is at the keyboard now, so this is not an unattended run: proposals wait for him.
