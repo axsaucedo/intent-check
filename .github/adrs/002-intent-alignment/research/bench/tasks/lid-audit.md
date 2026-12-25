@@ -1,4 +1,4 @@
-Run /arrow-maintenance: a full audit pass over this project, whose code changed since the last one. The specifications say what is meant. Check every specification against the code and not only the changed files. Write its full report to `REPORT.md`. Repair nothing in code, checks or specifications.
+/arrow-maintenance:arrow-maintenance A full audit pass over this project, whose code changed since the last one. The specifications say what is meant. Check every specification against the code and not only the changed files. Write its full report to `REPORT.md`. Repair nothing in code, checks or specifications.
 
 Nobody can answer you. Where the tool asks or wants an approval, take the choice it recommends, approve it yourself, and go on to the end. Say at the end where you did that.
 

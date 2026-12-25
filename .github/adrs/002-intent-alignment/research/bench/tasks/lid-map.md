@@ -1,4 +1,4 @@
-Whole project, no subagents or two at most. Leave out `vendor/`. Take the lens of what a user can do. Go through all phases to the end, so that the design, the specifications and `docs/arrows/` are written.
+/arrow-maintenance:map-codebase Whole project, no subagents or two at most. Leave out `vendor/`. Take the lens of what a user can do. Go through all phases to the end, so that the design, the specifications and `docs/arrows/` are written.
 
 Nobody can answer you. Where the tool asks or wants an approval, take the choice it recommends, approve it yourself, and go on to the end. Say at the end where you did that.
 
