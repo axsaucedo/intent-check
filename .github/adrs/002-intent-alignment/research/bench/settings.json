@@ -68,5 +68,6 @@
   "AGENTS.md",
   ".github/**",
   "~/.claude/CLAUDE.md"
- ]
+ ],
+ "disableAllHooks": true
 }
