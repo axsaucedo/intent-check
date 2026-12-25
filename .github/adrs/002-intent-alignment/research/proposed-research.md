@@ -1,6 +1,13 @@
 # Proposed research: alignment with intent
 
-**Status: second version, proposed on 2026-12-25. Nothing is downloaded or run before you approve it.**
+**Status: approved by the owner on 2026-12-25, with one steer:** "On the projects, yes fine. But I don't want to overcomplicate it. It's the main workflows I had already hinted at, so tell it to focus on the research but to do on that. Then come back with the proposed ADRs based on the thorough research."
+
+What that changes below:
+
+- Every tool is run and scored on the four jobs A to D only. A tool that touches none of them is cut.
+- Spike 4, combining tools, is dropped.
+- Codex and Copilot do not run, since no code goes to OpenAI or GitHub. Only Claude Code's own review does.
+- Every downloaded tool runs in a sandbox: no network where it needs none, no writes outside `tmp/trials`, no reading of `~/.claude`, `~/.codex` and `~/.copilot`. The refusal is tested before the first tool runs.
 
 **The question:** does something out there already do what you described, and does it beat one fresh agent with a one-page instruction? We find out by running the tools on your projects, not by reading about them.
 
