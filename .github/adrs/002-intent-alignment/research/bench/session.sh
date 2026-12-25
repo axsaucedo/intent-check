@@ -12,7 +12,7 @@ start=$(date +%s)
 env -i HOME="$HOME" USER="$USER" TERM=dumb LANG=en_GB.UTF-8 TMPDIR="$trials/tmp" \
     PATH="$trials/bin:$HOME/.cargo/bin:$HOME/.pixi/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     CARGO_HOME="$trials/cache/cargo" UV_CACHE_DIR="$trials/cache/uv" npm_config_cache="$trials/cache/npm" XDG_CONFIG_HOME="$trials/home" \
-    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 GIT_CONFIG_GLOBAL="$trials/home/gitconfig" DO_NOT_TRACK=1 OPENSPEC_TELEMETRY=0 \
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 GIT_CONFIG_GLOBAL="$trials/home/gitconfig" CLAUDE_CODE_TMPDIR="$trials/tmp" DO_NOT_TRACK=1 OPENSPEC_TELEMETRY=0 \
     "$HOME/.local/bin/claude" -p --model opus --setting-sources project --settings "$trials/runs/$name/settings.json" --strict-mcp-config \
     --permission-mode dontAsk --no-session-persistence --verbose --output-format stream-json "$@" \
     < "$prompt" > "$trials/runs/$name/stream.jsonl" 2> "$trials/runs/$name/stderr.txt" || echo "exit $?" >> "$trials/runs/$name/stderr.txt"

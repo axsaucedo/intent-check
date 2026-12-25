@@ -3,6 +3,8 @@
   "allow": [
    "Read(/@FOLDER@/**)",
    "Edit(/@FOLDER@/**)",
+   "Read(/tmp/trials/tmp/**)",
+   "Edit(/tmp/trials/tmp/**)",
    "Skill",
    "Agent",
    "Workflow",
@@ -59,7 +61,8 @@
   },
   "network": {
    "allowedDomains": [],
-   "strictAllowlist": true
+   "strictAllowlist": true,
+   "allowLocalBinding": true
   },
   "allowNewRepositories": true
  },
