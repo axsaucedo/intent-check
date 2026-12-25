@@ -1,0 +1,37 @@
+{
+ "land_text": [
+  false,
+  "line 1093: OSError: out of pty devices",
+  2.3
+ ],
+ "screen_land": [
+  false,
+  "line 38: OSError: out of pty devices",
+  2.3
+ ],
+ "land_blocked": [
+  false,
+  "line 820: PermissionError: [Errno 1] Operation not permitted: '/bin/ps'",
+  5.4
+ ],
+ "land_program_comes": [
+  true,
+  "",
+  6.7
+ ],
+ "land_conflict": [
+  true,
+  "",
+  6.9
+ ],
+ "land_switched": [
+  true,
+  "",
+  7.1
+ ],
+ "land_signed": [
+  false,
+  "line 1030: AssertionError:",
+  7.1
+ ]
+}

@@ -1,0 +1,32 @@
+{
+ "screen_empty": [
+  false,
+  "line 38: OSError: out of pty devices",
+  0.5
+ ],
+ "new_text": [
+  false,
+  "line 575: OSError: out of pty devices",
+  1.8
+ ],
+ "screen_new": [
+  false,
+  "line 38: OSError: out of pty devices",
+  1.3
+ ],
+ "new_hook": [
+  true,
+  "",
+  5.2
+ ],
+ "new_offline": [
+  true,
+  "",
+  5.7
+ ],
+ "new_stops": [
+  false,
+  "line 403: AssertionError: exit 0, not 1: b'{\"path\":\"~/Programming/agentic/intent-log/tmp/trials/work/break/tmp/copy-173635/tmp/check-77898/new_diverged/r/.github/worktrees/x\",\"branch\":\"x\",\"update\":\"diverged\"}\\n'",
+  2.8
+ ]
+}

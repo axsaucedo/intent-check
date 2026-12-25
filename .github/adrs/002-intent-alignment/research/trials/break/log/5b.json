@@ -1,0 +1,92 @@
+{
+ "unknown": [
+  true,
+  "",
+  1.4
+ ],
+ "status_fails": [
+  true,
+  "",
+  1.1
+ ],
+ "screen_remove": [
+  false,
+  "line 38: OSError: out of pty devices",
+  1.4
+ ],
+ "left_behind": [
+  true,
+  "",
+  1.8
+ ],
+ "reftable": [
+  true,
+  "",
+  2.1
+ ],
+ "repository_inside_named": [
+  true,
+  "",
+  2.2
+ ],
+ "fixed_blockers": [
+  true,
+  "",
+  2.5
+ ],
+ "merge_in_trash": [
+  true,
+  "",
+  2.7
+ ],
+ "deinit_submodule": [
+  true,
+  "",
+  2.7
+ ],
+ "left_behind_or_rewritten": [
+  true,
+  "",
+  3.7
+ ],
+ "blockers": [
+  false,
+  "line 404: PermissionError: [Errno 1] Operation not permitted: '/bin/ps'",
+  3.8
+ ],
+ "branch_stays": [
+  true,
+  "",
+  4.4
+ ],
+ "file_blockers": [
+  true,
+  "",
+  5.3
+ ],
+ "twins": [
+  true,
+  "",
+  6.0
+ ],
+ "operation_blockers": [
+  true,
+  "",
+  5.9
+ ],
+ "two_at_once": [
+  true,
+  "",
+  9.5
+ ],
+ "forms": [
+  true,
+  "",
+  12.7
+ ],
+ "commit_blockers": [
+  false,
+  "line 672: AssertionError: own",
+  11.6
+ ]
+}

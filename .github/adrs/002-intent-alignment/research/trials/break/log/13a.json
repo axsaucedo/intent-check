@@ -1,0 +1,22 @@
+{
+ "go": [
+  true,
+  "",
+  8.8
+ ],
+ "usage": [
+  true,
+  "",
+  2.1
+ ],
+ "fields": [
+  true,
+  "",
+  1.3
+ ],
+ "shell": [
+  false,
+  "line 1069: JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+  1.1
+ ]
+}

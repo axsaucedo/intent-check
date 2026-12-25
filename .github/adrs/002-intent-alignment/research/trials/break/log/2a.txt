@@ -1,0 +1,23 @@
+ok   live      a partial clone fetches nothing, and what cannot be told is not finished  (partial_clone, 2.4 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   live      of the local main and that of origin the one that is ahead is asked  (main_ahead, 2.4 s)
+
+1 checks, 0 failed, 2 s. Answers from: live 1, recorded 0, published 0, rule 0
+FAIL live      c lists what is finished and what of it stays, and y removes just those, in every repository  (screen_clean, 2.7 s)
+    line 38: OSError: out of pty devices
+
+1 checks, 1 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0
+FAIL live      the list says what git and du say: branch, age, commits ahead and behind, changes, finished or not, and the size  (screen_facts, 2.6 s)
+    line 38: OSError: out of pty devices
+
+1 checks, 1 failed, 3 s. Answers from: live 1, recorded 0, published 0, rule 0
+ok   rule      main, detached, unknown, and open while a rebase or a bisect runs  (other_states, 3.4 s)
+
+1 checks, 0 failed, 3 s. Answers from: live 0, recorded 0, published 0, rule 1
+FAIL live      with a diverged main both must hold the work  (diverged, 3.9 s)
+    line 493: AssertionError: 
+    got  {'both': 'merged', 'here': 'open', 'there': 'open', 'mixed': 'open', 'fresh': 'new'}
+    want {'both': 'merged', 'here': 'open', 'there': 'open', 'mixed': 'squashed', 'fresh': 'new'}
+
+1 checks, 1 failed, 4 s. Answers from: live 1, recorded 0, published 0, rule 0

@@ -1,0 +1,13 @@
+ok   rule      go prints the path of the one with exactly this name or branch  (go, 8.6 s)
+
+1 checks, 0 failed, 9 s. Answers from: live 0, recorded 0, published 0, rule 1
+ok   rule      wrong usage exits with 2, and with --json says so in one document  (usage, 1.1 s)
+
+1 checks, 0 failed, 1 s. Answers from: live 0, recorded 0, published 0, rule 1
+ok   rule      list --json has exactly the fields of ADR-002  (fields, 1.1 s)
+
+1 checks, 0 failed, 1 s. Answers from: live 0, recorded 0, published 0, rule 1
+FAIL live      the zsh function from wtt shell enters the worktree, and leaves everything else alone  (shell, 1.0 s)
+    line 1069: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+1 checks, 1 failed, 1 s. Answers from: live 1, recorded 0, published 0, rule 0
