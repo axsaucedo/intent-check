@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1.0",
+  "evaluated_at": "2026-12-25T16:50:23Z",
+  "repo": "tea",
+  "target": {
+    "type": "story",
+    "id": null,
+    "label": null
+  },
+  "collection_status": "COLLECTED",
+  "gate_basis": "priority_thresholds",
+  "gate_status": "FAIL",
+  "gate_policy": {
+    "p0_required": 100,
+    "p1_target": 90,
+    "p1_minimum": 80,
+    "overall_minimum": 80,
+    "sources": {
+      "p0_required": "skill defaults",
+      "p1_target": "skill defaults",
+      "p1_minimum": "skill defaults",
+      "overall_minimum": "skill defaults"
+    }
+  },
+  "rationale": "P0 coverage is 50% (required: 100%). 4 critical requirements are not fully covered: 15, 17, 18, 19. P1 coverage is 70% (minimum 80%) and overall coverage is 60% (minimum 80%).",
+  "p0_status": "NOT_MET",
+  "p1_status": "NOT_MET",
+  "overall_status": "NOT_MET",
+  "critical_open": 4,
+  "links": {
+    "trace_report_path": "tea/trace/traceability-matrix-system.md",
+    "trace_report_url": "",
+    "artifact_url": "",
+    "journey_evidence_url": ""
+  }
+}
