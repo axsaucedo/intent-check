@@ -21,7 +21,7 @@
 <text x="79.2" y="64" textLength="50.4" xml:space="preserve" fill="#ff5c5c">failed</text>
 <text x="146.4" y="64" textLength="33.6" xml:space="preserve" fill="#969696">exit</text>
 <text x="188.4" y="64" textLength="8.4" xml:space="preserve" fill="#969696">1</text>
-<text x="213.6" y="64" textLength="25.2" xml:space="preserve" fill="#969696">0.1</text>
+<text x="213.6" y="64" textLength="25.2" xml:space="preserve" fill="#969696">0.0</text>
 <text x="247.2" y="64" textLength="8.4" xml:space="preserve" fill="#969696">s</text>
 <rect x="20.4" y="107" width="8.4" height="19" fill="#370d4d"/>
 <rect x="28.8" y="107" width="8.4" height="19" fill="#370d4d"/>
@@ -72,5 +72,5 @@
 <text x="205.2" y="235" textLength="33.6" xml:space="preserve" fill="#969696">last</text>
 <text x="247.2" y="235" textLength="50.4" xml:space="preserve" fill="#969696">passed</text>
 <text x="314.4" y="235" textLength="8.4" xml:space="preserve" fill="#29c979">●</text>
-<text x="331.2" y="235" textLength="168" xml:space="preserve" fill="#29c979">2026-12-25T06:38:21Z</text>
+<text x="331.2" y="235" textLength="168" xml:space="preserve" fill="#29c979">2026-12-25T06:41:14Z</text>
 </svg>
