@@ -207,3 +207,103 @@ intents check
 **Right:** the new id is `paying-3`, and `check` gives `intents.md:16`, `unknown-test`, `t09`. The exit is 1.
 
 **Broken:** no mistake, or another line than the one of the new row.
+
+### 11. Ask whose commit it was
+
+The till has five commits. The message can name an intent, and a changed test links to one.
+
+```sh
+intents commits HEAD~4..HEAD
+```
+
+![Four commits with the intents they name, the ones they link to, an unknown id and one added with its code](docs/walkthrough/11-commits.svg)
+
+*`intents commits HEAD~4..HEAD`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** "give change" names `paying-2`, has `paying-9` as unknown, and was added with its code. "what the prices are in" has nothing below it.
+
+**Broken:** `paying-9` stands as named, or a commit is missing.
+
+### 12. Find work that belongs to no intent
+
+The question a reviewer asks.
+
+```sh
+intents commits HEAD~4..HEAD --none
+```
+
+![The one commit that belongs to no intent](docs/walkthrough/12-none.svg)
+
+*`intents commits HEAD~4..HEAD --none`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** one commit, "docs: say what the prices are in".
+
+**Broken:** more than one.
+
+### 13. Ask where a finding belongs
+
+The tool suggests by the words two texts share. When it has nothing, it says so.
+
+```sh
+intents finding 'a customer gets the wrong change after paying with a note'
+intents finding 'the printer is out of paper'
+```
+
+![A candidate for the first finding, and the word none for the second](docs/walkthrough/13-finding.svg)
+
+*`intents finding, twice`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** `paying-2` with the words `change note`, then `none`.
+
+**Broken:** a candidate for the printer.
+
+### 14. Read the page itself
+
+On a terminal the page has colours and keeps every character.
+
+```sh
+intents print
+```
+
+![The page of the till as Markdown, with neon headings and ids](docs/walkthrough/14-print.svg)
+
+*`intents print`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** the Markdown as it is in the file, with purple headings and ids.
+
+**Broken:** a character that is not in `intents.md`.
+
+### 15. Give it to an agent or a pipe
+
+With `--json`, or into a pipe, there is no colour and no drawing.
+
+```sh
+intents list paying-2 --json
+intents | cat
+```
+
+![One JSON object, then the counts as plain text](docs/walkthrough/15-plain.svg)
+
+*`intents list paying-2 --json, then intents | cat`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** one JSON object, then plain lines that begin with `5 intents:`.
+
+**Broken:** a purple tile or odd signs such as `[38;2`.
+
+### 16. Let the tool judge itself
+
+This project keeps its own intents.
+
+```sh
+cd ../..
+intents
+intents list --own
+```
+
+![The counts of this project and the intents that only its own answers prove](docs/walkthrough/16-itself.svg)
+
+*`intents, then intents list --own`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** `13 intents`, 10 outside, 3 own, 0 nothing, and then the three.
+
+**Broken:** the numbers of the two answers differ.
