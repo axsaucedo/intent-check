@@ -1,1 +1,0 @@
-/intent:intent-infer The commands you run are in a sandbox: no network, no writes outside this folder and the temporary folder, and `ps`, terminals and disk images are refused, so tests that need those fail here for that reason alone. `.venv/bin/python -m pytest` runs the tests. Nobody can answer you.

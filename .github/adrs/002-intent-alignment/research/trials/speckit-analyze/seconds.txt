@@ -1,1 +1,0 @@
-speckit-analyze 1451 s
