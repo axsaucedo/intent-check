@@ -1,14 +1,13 @@
 """Run every command of WALKTHROUGH.md in a real terminal and draw the picture that stands under it.
 
-    python3 docs/walkthrough/render.py        from the top of a fresh clone
+    python3 docs/walkthrough/render.py
 
-All ```sh blocks run one after the other in one zsh, as a person would type them, but for the one that clones. What a block prints is
-read from a pseudo-terminal with its colours and written as an SVG. So the page and its pictures cannot say different things.
+Each ```sh block runs in a new shell that starts in /, as the page promises that it can. What a block prints is read from a
+pseudo-terminal with its colours and written as an SVG. So the page and its pictures cannot say different things.
 """
 import os
 import pty
 import re
-import select
 import struct
 import sys
 import termios
@@ -23,7 +22,7 @@ GROUND, TEXT = "#17121f", "#e6e6e6"
 WIDE, HIGH = 8.4, 19
 FONT = "Menlo, 'DejaVu Sans Mono', Consolas, monospace"
 STEP = re.compile(r"^```sh\n(.*?)^```\n(?:\s*!\[[^\]]*\]\((docs/walkthrough/[^)]+\.svg)\))?", re.M | re.S)
-END = re.compile(rb"\x1e(\d+)\x1e")
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def screen(text):
@@ -86,42 +85,43 @@ def draw(rows):
     return "\n".join([*out, "</svg>", ""])
 
 
-def main():
-    page = Path("WALKTHROUGH.md").read_text()
-    folder = Path("tmp/render").absolute()
-    folder.mkdir(parents=True, exist_ok=True)
-    ours, theirs = os.pipe()[::-1]
+def run(block):
+    """What the block prints and its exit status."""
     child, terminal = pty.fork()
     if not child:
-        os.dup2(theirs, 9)
+        os.chdir("/")
         # As in the owner's terminal, also when somebody starts this from a shell without colours.
         os.environ["TERM"] = "xterm-256color"
         os.environ.pop("NO_COLOR", None)
-        # Each block is a file that the one shell reads, so a cd or an export holds for the blocks after it.
-        os.execvp("zsh", ["zsh", "-f", "-c", "while read -r -u 9 f; do . $f; printf '\\036%d\\036' $?; done"])
-    os.close(theirs)
-    ioctl(terminal, termios.TIOCSWINSZ, struct.pack("HHHH", 50, COLUMNS, 0, 0))
+        # The window has its size before the block starts.
+        ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 50, COLUMNS, 0, 0))
+        os.execvp("zsh", ["zsh", "-f", "-c", block])
+    said = b""
+    while True:
+        try:
+            part = os.read(terminal, 65536)
+        except OSError:  # how Linux says that the other end is gone
+            part = b""
+        if not part:
+            break
+        said += part
+    os.close(terminal)
+    return said.decode(), os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+
+
+def main():
     failed = 0
-    for number, (block, picture) in enumerate(STEP.findall(page), 1):
-        if "git clone" in block:
-            continue
-        (folder / f"{number}.sh").write_text(block)
-        start, said = time.monotonic(), b""
-        os.write(ours, f"{folder}/{number}.sh\n".encode())
-        while not (end := END.search(said)):
-            if not select.select([terminal], [], [], 600)[0]:
-                sys.exit(f"block {number} says nothing for ten minutes")
-            said += os.read(terminal, 65536)
-        rows = screen(said[:end.start()].decode())
-        print(f"{number}: exit {int(end[1])}, {time.monotonic() - start:.1f} s, {len(rows)} rows: {block.splitlines()[-1]}  {picture}")
+    for number, (block, picture) in enumerate(STEP.findall((ROOT / "WALKTHROUGH.md").read_text()), 1):
+        start = time.monotonic()
+        said, status = run(block)
+        rows = screen(said)
+        print(f"{number}: exit {status}, {time.monotonic() - start:.1f} s, {len(rows)} rows: {block.splitlines()[-1]}  {picture}")
         # 1 is an answer of the tool, such as a mistake it found. The page says where to expect it.
-        if int(end[1]) > 1:
+        if status not in (0, 1):
             failed += 1
             print("\n".join("".join(c for c, _ in row) for row in rows[-20:]))
         if picture:
-            Path(picture).write_text(draw(rows[:MOST_ROWS]))
-    os.close(ours)
-    os.waitpid(child, 0)
+            (ROOT / picture).write_text(draw(rows[:MOST_ROWS]))
     return failed
 
 
