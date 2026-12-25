@@ -60,7 +60,8 @@
   "network": {
    "allowedDomains": [],
    "strictAllowlist": true
-  }
+  },
+  "allowNewRepositories": true
  },
  "claudeMdExcludes": [
   "CLAUDE.md",

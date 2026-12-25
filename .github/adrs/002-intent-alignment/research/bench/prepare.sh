@@ -8,6 +8,6 @@ find "$from" -mindepth 1 -maxdepth 1 ! -name tmp -exec cp -Rc {} "$to/" \;
 [ $# -eq 0 ] || cp "$@" "$to/"
 g() { git -C "$to" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 [ -d "$to/.git" ] || g init -q -b main
-grep -qx vendor/ "$to/.gitignore" 2>/dev/null || printf 'vendor/\n.cargo/\n' >> "$to/.gitignore"
+grep -qx vendor/ "$to/.gitignore" 2>/dev/null || printf '\nvendor/\n.cargo/\n' >> "$to/.gitignore"
 g add -A; g commit -qm start
 echo "$to"

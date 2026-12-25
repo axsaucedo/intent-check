@@ -138,6 +138,14 @@ change("check/effects.py",
     same({t["id"] for t in answer(p, "trash", "--purge")["purged"]}, {ts[n]["id"] for n in ("a", "b", "far")})
     assert purged(ts["a"]) and purged(ts["b"]) and not purged(ts["c"]) and purged(ts["far"])
 '''),
+    ('''        # At the end of a removal the old ones are left too, and the removal itself is done.
+        [age(ts[n], 20) for n in pids]
+        out = wtt(p, "remove", "later", "--json")
+        same((out.returncode, json.loads(out.stdout)["purged"]), (0, []))
+        assert all(ts[n]["id"] in out.stderr.decode() for n in pids), out.stderr
+''', '''        [age(ts[n], 20) for n in pids]
+        answer(p, "remove", "later")
+'''),
     ('doc["removed"], doc["purged"]), ({"finished", "kept", "removed", "purged"}, [], [])', 'doc["removed"]), ({"finished", "kept", "removed"}, [])'),
     ('''        same([t["id"] for t in done["purged"]], [old["id"]])
 ''', ""),
@@ -158,6 +166,9 @@ change("check/mainline.py",
     same({x["repo"]''', '''    doc = answer(p, "update")
     same({x["repo"]'''),
 )
+# With only whole names there is no panel of matches to look at.
+f = planted / "check/look.py"
+f.write_text(f.read_text().replace('["diff", "login"], ["go", "a"]):', '["diff", "login"]):'))
 body("check/effects.py", "restore_refused", '''
     p = place("restore_refused")
     r = repo(p / "r")
