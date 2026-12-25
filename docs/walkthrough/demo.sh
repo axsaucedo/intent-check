@@ -1,11 +1,18 @@
-# Make the two small projects of WALKTHROUGH.md anew, in tmp/till and tmp/phactory. Run it from the top of this repository.
+# Make the small projects of WALKTHROUGH.md anew, in tmp/till, tmp/phactory and tmp/phactory-new of this repository.
+# Every step starts with this, so that it gives the same answer in any order. It says nothing when all is well.
 set -e
-rm -rf tmp/till tmp/phactory
-mkdir -p tmp/till/tests tmp/till/data tmp/phactory
+root=$(cd "$(dirname "$0")/../.." && pwd)
+intents="$root/.venv/bin/intents"
+[ -x "$intents" ] || { echo "first run: make -C $root setup" >&2; exit 2; }
+for name in till phactory phactory-new; do
+    mkdir -p "$root/tmp/$name"
+    # Only what is in it, since the shell that calls this may stand in the folder.
+    find "$root/tmp/$name" -mindepth 1 -delete
+done
 
-# phactory's page and workflows as they were on 24 December 2026, frozen in this repository. The page has no ids yet.
-cp -R tests/real/adrs tests/real/tests tmp/phactory
-cat > tmp/phactory/intents.toml <<'END'
+# phactory's page and workflows as they were on 24 December 2026, frozen in this repository. In phactory-new the page has no ids yet.
+cp -R "$root/tests/real/adrs" "$root/tests/real/tests" "$root/tmp/phactory-new"
+cat > "$root/tmp/phactory-new/intents.toml" <<'END'
 page = "adrs/features.md"
 tests = "tests/workflows/*.wf"
 
@@ -13,9 +20,16 @@ tests = "tests/workflows/*.wf"
 tmux = "tmuxcopy"
 END
 
+cp -R "$root/tmp/phactory-new/." "$root/tmp/phactory"
+cd "$root/tmp/phactory"
+"$intents" load adrs/features.md > "$root/tmp/load.txt"
+
 # A made-up till that adds prices up, with a history in git.
-cd tmp/till
-save() { git add -A; git -c user.name=Demo -c user.email=demo@example.org commit -q -m "$1"; }
+cd "$root/tmp/till"
+# A fixed time gives each commit the same id every time, so that they match the pictures.
+export GIT_AUTHOR_DATE="2026-12-25T07:00:00Z" GIT_COMMITTER_DATE="2026-12-25T07:00:00Z"
+save() { git add -A; git -c commit.gpgsign=false -c user.name=Demo -c user.email=demo@example.org commit -q -m "$1"; }
+mkdir tests data
 git init -q -b main
 cat > intents.toml <<'END'
 page = "intents.md"
@@ -90,4 +104,3 @@ Intent: paying-2, paying-9"
 
 echo '# Prices are in euros.' >> till.sh
 save "docs: say what the prices are in"
-echo "made tmp/till and tmp/phactory"
