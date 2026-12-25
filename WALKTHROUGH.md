@@ -307,3 +307,28 @@ intents list --own
 **Right:** `13 intents`, 10 outside, 3 own, 0 nothing, and then the three.
 
 **Broken:** the numbers of the two answers differ.
+
+## Try it on your own things
+
+It has never been tried on a live project of yours, only on the frozen copy of phactory's page. Start with a copy of one page:
+
+1. Make an empty folder, copy a page with a table into it as `old.md`, and copy the folder of its tests beside it. The table needs three columns, and the last two heads must be `How` and `Proof`.
+2. Write an `intents.toml` there with `page = "intents.md"` and `tests = "tests/*"`, as in the README. Without its `[programs]` part, every test that claims a program counts as own.
+3. Run `intents load old.md`, then `intents`.
+
+**What it reads:** `intents.toml`, the page, the tests, and git's history if the folder is in a repository. **What it writes:** only `add` and `load` write the page, and only `looked` and `prove` write `intents-state.json`. `prove` also runs your tests, by the `run` line you wrote, so whatever they do is done. **To undo:** delete the folder. In a repository, `git checkout` the page and delete `intents-state.json` and `intents.toml`.
+
+Giving phactory's real page its ids changes nearly every line of its tables once, so do it when no other branch touches that page.
+
+## What is not there
+
+- **"Outside" is a lower bar than truth.** The tool sees that a test asks a real program or opens a recording. It does not see whether the test compares with the answer.
+- **Findings match by shared words only.** "Loading" does not find "load". Expect it to miss things.
+- **A mistyped test name without a digit goes unseen.** It reads as ordinary text.
+- **The size of an intent** is copied from phactory's rows. Whether it is right for other projects, only use will show.
+- **Only you can judge the look.** Nobody has seen it under ph's shader. These pictures do not have it.
+- There is no page in a browser, no editor and no watching of files.
+
+## If something looks wrong
+
+`make test` runs all the checks, in two to four minutes. `make test NAME=c12` runs one. They are in `tests/checks/`, and the ones written by somebody who never saw the code are in `holdout/`. Read `README.md` first: its "Details" say exactly what each command promises. To run this tour again and draw every picture anew, start from a fresh clone and run `make setup`, then `python3 docs/walkthrough/render.py`.
