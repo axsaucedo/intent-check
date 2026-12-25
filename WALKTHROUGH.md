@@ -120,3 +120,90 @@ intents tests --unlinked
 **Right:** 
 
 **Broken:** `d29`, `m05` and `u09`, each with no intents.
+
+### 6. Read a small project
+
+The till is made up: it adds prices, prints a receipt and gives change. One test asks the real `bc`, one compares with a recorded receipt, one claims `bc` and does not ask it.
+
+```sh
+cd ../till
+intents list
+```
+
+![The four intents of the till with how, proof, who proved them and when](docs/walkthrough/06-list.svg)
+
+*`intents list`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** four intents. `adding-1` and `adding-2` are outside, `paying-2` is own, `paying-1` is nothing.
+
+**Broken:** `paying-2` counts as outside. It would mean that a claim is believed without a reason.
+
+### 7. Prove it
+
+Run the tests of every intent, each once. A mark turns beside the one that runs; `t01` takes a second so that you can see it.
+
+```sh
+intents prove --all
+```
+
+![Four tests passed and one intent has no test](docs/walkthrough/07-prove.svg)
+
+*`intents prove --all`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** four tests `passed`, and `paying-1` with `no test`. The exit is 1 because of that one.
+
+**Broken:** the mark still turns at the end, or a time is missing.
+
+### 8. Break something and prove it again
+
+Turn the change round, prove the one intent, and put it back.
+
+```sh
+sed -i '' 's/$1 - $2/$2 - $1/' till.sh
+intents prove paying-2
+intents list paying-2
+git checkout -q till.sh
+```
+
+![The test t02 failed, and the list still has the time when it last passed](docs/walkthrough/08-broken.svg)
+
+*`intents prove paying-2, then intents list paying-2`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** `t02` failed in red, and `last passed` still has the time from step 7.
+
+**Broken:** `passed`, or the time is gone.
+
+### 9. See what changed since you looked
+
+You note that you looked at the proof of two intents. Then the text of one changes.
+
+```sh
+intents looked adding-1 adding-2
+sed -i '' 's/the total, for/the total and the date, for/' intents.md
+intents list --changed
+```
+
+![adding-2 is marked as changed since somebody looked at its proof](docs/walkthrough/09-changed.svg)
+
+*`intents looked, then intents list --changed`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** only `adding-2`, with an amber `changed`. Its test still passes, and that says nothing about the date.
+
+**Broken:** an empty list, or `adding-1` in it.
+
+### 10. Add an intent with a mistake, and find it
+
+The proof names a test that does not exist.
+
+```sh
+intents add --section Paying --what 'Split a bill, for a table of friends.' --how 'not built' --proof '`t09`'
+intents check
+```
+
+![The new id paying-3, then a red line: unknown-test, there is no test t09](docs/walkthrough/10-check.svg)
+
+*`intents add, then intents check`, 100 columns. A drawing of the program's real output, not a photograph of a window, and without ph's shader.*
+
+**Right:** the new id is `paying-3`, and `check` gives `intents.md:16`, `unknown-test`, `t09`. The exit is 1.
+
+**Broken:** no mistake, or another line than the one of the new row.
