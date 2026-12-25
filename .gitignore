@@ -1,3 +1,6 @@
 tmp/
 .github/worktrees/
 .DS_Store
+INTENT-REPORT*.md
+!example/INTENT-REPORT.md
+__pycache__/
