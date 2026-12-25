@@ -6,7 +6,7 @@
 
 *A replay of a real run on [`demo/`](demo), faster than it was. The texts are the agent's own. Claude Code looks different on your screen.*
 
-It is two skills for Claude Code, Copilot CLI, Codex and other agents. There is no program to run, and the only thing to maintain is one page.
+It is two skills for coding agents. We made and tried them in Claude Code. They also install in Copilot CLI, Codex and others, where we have not run them yet. There is no program, and the only thing to maintain is one page.
 
 - **`intent-infer`** reads your project and writes `INTENT.md`, one page of numbered promises. You correct it, and then it is the truth.
 - **`intent-check`** compares the project with that page. It reports broken promises, behaviour that nobody asked for, wrong documents, and **tests that would not notice if a promise broke**.
@@ -21,7 +21,7 @@ cd intent-log/demo
 claude --plugin-dir ../plugins/intent-check "/intent-check"
 ```
 
-The demo is a notes program of 70 lines. Its four tests pass. We planted three faults, and the agent finds a fourth that we had not seen: exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in a minute and a half the agent breaks the export in two ways, and the tests notice neither.
+The demo is a notes program of 70 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in a minute and a half the agent breaks the export in two ways, and the tests notice neither.
 
 ## Install
 
@@ -84,7 +84,7 @@ Each problem also says how sure the agent is: `seen` if it ran it and saw it, `r
     TypeError: JSONRPCClient.call() got an unexpected keyword argument 'name', after 0.0 s
 ```
 
-In real use you would correct the page before the check. Here nobody did, so both files are as the agent wrote them.
+In real use you would correct the page before the check. Here nobody did, so both files are as the agent wrote them, for jrpcx at commit `a0f31af`. The skill has since learned to put the date and the commit on top of a report.
 
 ## Use
 
@@ -116,7 +116,7 @@ Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. A l
 - **It cannot know what you want.** That is why you correct the page.
 - **It is an agent that judges.** Trust `seen` more than `read`, and ask for `break` where it matters.
 - **It runs your project's tests and program.** The skills tell the agent to stay away from real accounts and to work in a copy, but that is an instruction and not a sandbox. Do not use it on code that you would not run yourself.
-- **It is little tried.** We ran the skills with Claude Opus on two projects with good documents and many tests. In Copilot CLI and Codex we only tried the installation. Nobody has used it over months.
+- **It is little tried.** We ran these skills with Claude Opus on the demo and on two projects with good documents and many tests. In Copilot CLI and Codex we only tried the installation. Nobody has used it over months.
 
 More: [how it was tried](docs/evidence.md), [why it is built this way](docs/design.md) and [how to contribute](CONTRIBUTING.md).
 

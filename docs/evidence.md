@@ -1,16 +1,16 @@
 # How it was tried
 
-All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours.
+All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours. You cannot repeat the runs on our private projects. You can repeat those on [`demo/`](../demo) and on the [example](../example).
 
 ## Planted faults
 
-The test project is a private command-line tool of 4,900 lines of Rust with 166 checks. We planted ten faults and wrote down the answers before the first run: two features changed, two behaviours added that nobody asked for, two false statements in the README, two bugs that a check demands, and two checks that compare nothing.
+The test project is a private command-line tool of 4,900 lines of Rust with 166 checks. We planted ten faults and wrote down the answers before the first run: two features changed, two behaviours added that nobody asked for, two false statements in the README, two bugs that a test expects, and two tests that compare nothing.
 
 | Run | Found | Time |
 |---|---|---|
 | `intent-check` as it is here | 10 of 10 | 27 minutes |
 | The same before its last changes, twice | 10 and 10 of 10 | 10 and 7 minutes |
-| The instruction that it grew from, three times | 10, 10 and 10 of 10 | 10 to 30 minutes |
+| The one-page instruction we started with, three times | 10, 10 and 10 of 10 | 10 to 30 minutes |
 
 In all three runs of the skill the ten faults are among the ten problems on top, and nothing was written but the report. The last change makes the agent build and test in a copy. That leaves nothing behind and takes longer.
 
@@ -32,7 +32,19 @@ Another agent, which did not see the verdicts, broke 14 promises in two ways eac
 
 On a page of 20 features of a third project, two checks gave the same verdict for 16. The other four were "yes" against "partly".
 
-The skill was then asked to `break` three promises. It made seven breaks in 17 minutes. The tests noticed four, one of them by accident, and that agreed with what the check had said about them.
+The skill was then asked to `break` three promises. It made seven breaks in 17 minutes, the usual two for each and one more to look closer at an empty test. The tests noticed four, one of them by accident, and that agreed with what the check had said about them.
+
+## Times and prices
+
+| Run | Time | List price |
+|---|---|---|
+| `intent-infer` on 2,100 lines of Python | 3 minutes | $1.50 |
+| `intent-infer` on 4,900 lines of Rust, before and after the last changes | 7 and 15 minutes | $2.84 and $2.97 |
+| `intent-check` on 2,100 lines of Python, twice | 5 and 5 minutes | $1.89 and $1.76 |
+| `intent-check` on 4,900 lines of Rust, before and after the last changes | 10, 7 and 27 minutes | $2.92, $2.63 and $5.72 |
+| `intent-check break` for three promises, in Rust | 17 minutes | $2.28 |
+| `intent-check` on the demo, three times | DEMOTIMES | DEMOPRICES |
+| `intent-check break 4` on the demo | DEMOBREAK | DEMOBREAKPRICE |
 
 ## Problems nobody planted
 
@@ -42,7 +54,7 @@ The [example](../example) is a public library that had no part in writing the sk
 
 ## The installation
 
-Each way in the README was tried with an empty home folder, with Claude Code 2.1.358, Copilot CLI 1.0.130, Codex 0.180.0 and `npx skills`. Only in Claude Code were the skills also run.
+Each way in the README was tried with an empty home folder, with Claude Code 2.1.358 (the command in one step needs 2.1.292 by its changelog), Copilot CLI 1.0.130, Codex 0.180.0 and `npx skills`. Only in Claude Code were the skills also run.
 
 ## A stranger's try
 

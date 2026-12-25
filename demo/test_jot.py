@@ -34,8 +34,7 @@ class JotTest(unittest.TestCase):
         self.jot("export", out)
         with open(out) as f:
             exported = json.load(f)
-        for note in exported[2:]:
-            self.assertIn(note["text"], ("one", "two"))
+        [note["text"] for note in exported] == ["one", "two"]
 
     def test_failed_delete_keeps_notes(self):
         self.jot("add", "one")
