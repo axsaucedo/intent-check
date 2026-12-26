@@ -48,6 +48,8 @@ The skill was then asked to `break` three promises. It made seven breaks in 17 m
 
 The laptop was shared with other work. The 15 and the 27 minutes were taken when it was very busy, and the 39 minutes at low priority, so on a free computer they should be shorter. In the first two runs on the demo and the first `break`, the test for `export` was written a little differently and had the same fault.
 
+Since these runs two sentences have changed, in version 1.0.1: the check does not read an older report before its own is written, and `intent-infer` says that the page is what the agent thinks is meant. We ran both skills on the demo again after that. All planted faults were found, and the older report stayed unread.
+
 ## Problems nobody planted
 
 On the tool without planted faults, the earlier instruction reported 28 problems. We tried five and all five are real, among them one that can leave a repository half written. That run is also why the report has ten problems at most on top: nobody reads 28.

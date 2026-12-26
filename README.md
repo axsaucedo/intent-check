@@ -91,7 +91,7 @@ In real use you would correct the page before the check. Here nobody did, so bot
 In the project, in a session of your agent:
 
 1. `/intent-infer` writes `INTENT.md`. If you have such a page already, also under another name, it leaves it alone and tells you what it would add.
-2. **Read the page, correct it and commit it.** It describes what the project does today, mistakes included. It ends with what disagrees and with questions for you.
+2. **Read the page, correct it and commit it.** It says what the agent thinks is meant. Where the program does something else, that stands under the promises, and then come questions for you.
 3. `/intent-check` writes `INTENT-REPORT.md` and changes nothing else. The next check writes over it, so commit it if you want to keep it.
 4. Decide for each problem what is wrong: the code, the page, a document or a test.
 

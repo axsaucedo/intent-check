@@ -38,4 +38,4 @@ Before you finish, look up every source that you cite again, and correct or remo
 
 ## Your answer
 
-Say in a few lines where the page is, the disagreements that matter most, and what you ran and what you only read. End with this: the page describes what the project does today, so the user should correct it before anybody relies on it.
+Say in a few lines where the page is, the disagreements that matter most, and what you ran and what you only read. End with this: the page says what you think is meant, so the user should correct it before anybody relies on it.
