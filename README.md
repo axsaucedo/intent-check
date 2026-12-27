@@ -1,3 +1,4 @@
+<!-- banner -->
 # intent-check
 
 **A coding agent writes down what your project promises, and a fresh one checks whether the code, the documents and the tests keep it.**
@@ -13,42 +14,46 @@ It is two skills for coding agents. We made and tried them in Claude Code. They 
 
 ## Try it in two minutes
 
-You need [Claude Code](https://code.claude.com/docs) and Python 3. Nothing is installed:
+You need [Claude Code](https://code.claude.com/docs), Python 3.9 or later and git. Nothing is installed:
 
 ```sh
-git clone https://github.com/axsaucedo/intent-log
-cd intent-log/demo
+git clone https://github.com/axsaucedo/intent-check
+cd intent-check/demo
 claude --plugin-dir ../plugins/intent-check "/intent-check"
 ```
 
-The demo is a notes program of 70 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in about a minute the agent breaks the export in two ways. When a note is missing from the export, no test notices.
+This starts an agent, which takes about a minute and counts against your plan. The demo is a notes program of 67 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in about a minute the agent breaks the export in two ways. When a note is missing from the export, no test notices.
+
+You can see the faults by hand first, without an agent. This film is drawn from the real output of these commands, by [`docs/film.py`](docs/film.py):
+
+![In a terminal, the five promises of the notes program are shown and its four tests pass. Then list --oldest shows the newest note first, delete removes a note without asking, and an export onto the notes file leaves it with 0 bytes.](docs/demo.svg)
 
 ## Install
 
 **Claude Code,** 2.1.292 or later:
 
 ```sh
-claude plugin install intent-check --marketplace axsaucedo/intent-log
+claude plugin install intent-check --marketplace axsaucedo/intent-check
 ```
 
 **Copilot CLI:**
 
 ```sh
-copilot plugin marketplace add axsaucedo/intent-log
+copilot plugin marketplace add axsaucedo/intent-check
 copilot plugin install intent-check@intent-check
 ```
 
 **Codex:**
 
 ```sh
-codex plugin marketplace add axsaucedo/intent-log
+codex plugin marketplace add axsaucedo/intent-check
 codex plugin add intent-check@intent-check
 ```
 
 **Any other agent that reads skills,** into the project you are in, with Node.js. It asks which agents you use:
 
 ```sh
-npx skills add axsaucedo/intent-log
+npx skills add axsaucedo/intent-check
 ```
 
 Or copy the two folders in [`plugins/intent-check/skills`](plugins/intent-check/skills) to where your agent looks for skills, for example `~/.claude/skills` or `~/.agents/skills`.
@@ -118,7 +123,24 @@ Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. The
 - **It runs your project's tests and program.** The skills tell the agent to stay away from real accounts and to work in a copy, but that is an instruction and not a sandbox. Do not use it on code that you would not run yourself.
 - **It is little tried.** We ran these skills with Claude Opus on the demo and on two projects with good documents and many tests. In Copilot CLI and Codex we only tried the installation. Nobody has used it over months.
 
-More: [how it was tried](docs/evidence.md), [why it is built this way](adrs/skills.md) and [how to contribute](CONTRIBUTING.md).
+## How it is checked
+
+There are two kinds of check, and only the first runs by itself.
+
+```sh
+make test     # needs Python 3.9 and git
+make check    # needs Claude Code. No agent starts
+```
+
+`make test` takes a second and makes 16 checks: the plugin files parse and agree with the skills, every link between the pages leads to a file, the four tests of the demo pass, and the four faults of the demo are still in it. All 16 passed on 27 December 2026, and `make check` passed with Claude Code 2.1.358.
+
+**Neither of them runs a skill.** Whether the instructions work is tried by hand with an agent, and [docs/evidence.md](docs/evidence.md) has every trial. All of them are from December 2026, with Claude Opus 5.6:
+
+- On a project with ten planted faults, four runs of `intent-check` found all ten each time. We planted the faults ourselves, and ten faults in one project are few.
+- Where two checks said that the tests would notice a broken promise, an agent that did not know this broke 14 promises, and the tests noticed all 14.
+- We tried 13 reported problems on two projects that had no planted faults, and all 13 are real.
+
+More: [a guide](docs/guide.md) to the idea and to working with it, [why it is built this way](adrs/README.md) and [how to contribute](CONTRIBUTING.md).
 
 ## Licence
 
