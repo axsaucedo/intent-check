@@ -122,4 +122,4 @@ More: [how it was tried](docs/evidence.md), [why it is built this way](docs/desi
 
 ## Licence
 
-[MIT](LICENSE)
+[Apache-2.0](LICENSE). [NOTICE](NOTICE) says what comes from where.

@@ -1,7 +1,7 @@
 ---
 name: intent-check
 description: Check a project against its INTENT.md with a fresh agent. Reports the promises that do not hold, behaviour that nobody asked for, documents that are wrong, and tests that would not notice a broken promise. Use when somebody asks whether a project still does what it is meant to do, or whether its tests are any good. Add "break" to prove the tests by breaking the program in a copy.
-license: MIT
+license: Apache-2.0
 argument-hint: "[break] [entries or a folder]"
 context: fork
 background: false

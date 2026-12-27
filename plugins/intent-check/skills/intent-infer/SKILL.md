@@ -1,7 +1,7 @@
 ---
 name: intent-infer
 description: Write INTENT.md, one page of numbered promises that says what a project is meant to do, from its code, documents and tests. Use when a project has no written intent, or when somebody asks what a project promises, what it is for, or for an intent file to check the project against later.
-license: MIT
+license: Apache-2.0
 ---
 
 # Write down what this project is meant to do

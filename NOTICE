@@ -1,0 +1,12 @@
+intent-check
+Copyright 2026 Alejandro Saucedo
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+What comes from others:
+
+- The two skills are folders in the SKILL.md format of Agent Skills (https://agentskills.io), and .claude-plugin/marketplace.json and plugins/intent-check/.claude-plugin/plugin.json follow the plugin format of Claude Code. Only the formats are used. No text was copied from either.
+- docs/demo-report.md, example/INTENT.md and example/INTENT-REPORT.md were written by Claude Opus 5.6, a model of Anthropic, following the skills. They stand as the model wrote them. The texts in docs/film.gif are taken from the first of these.
+- The two files in example/ describe jrpcx (https://github.com/axsaucedo/jrpcx) at commit a0f31af, and quote names and short lines of its code and README. example/try.py imports jrpcx and holds none of its code.
+
+No code, test data or font of others is in this repository.
