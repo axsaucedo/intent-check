@@ -118,7 +118,7 @@ Measured on two projects of 2,100 and 4,900 lines of code, on a busy laptop. The
 - **It runs your project's tests and program.** The skills tell the agent to stay away from real accounts and to work in a copy, but that is an instruction and not a sandbox. Do not use it on code that you would not run yourself.
 - **It is little tried.** We ran these skills with Claude Opus on the demo and on two projects with good documents and many tests. In Copilot CLI and Codex we only tried the installation. Nobody has used it over months.
 
-More: [how it was tried](docs/evidence.md), [why it is built this way](docs/design.md) and [how to contribute](CONTRIBUTING.md).
+More: [how it was tried](docs/evidence.md), [why it is built this way](adrs/skills.md) and [how to contribute](CONTRIBUTING.md).
 
 ## Licence
 
