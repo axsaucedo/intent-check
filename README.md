@@ -1,5 +1,4 @@
-<!-- banner -->
-# intent-check
+<h1 align="center"><img src="docs/banner.png" alt="intent-check: do code and promises agree" width="820"></h1>
 
 **A coding agent writes down what your project promises, and a fresh one checks whether the code, the documents and the tests keep it.**
 
