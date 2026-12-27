@@ -26,6 +26,10 @@ def read(*path):
         return f.read()
 
 
+def skills(folder):
+    return sorted(name for name in os.listdir(folder) if os.path.isdir(os.path.join(folder, name)))
+
+
 def jot(folder, *args, stdin=""):
     env = {"JOT_FILE": os.path.join(folder, "jot.json"), "PATH": os.environ["PATH"]}
     return subprocess.run([sys.executable, os.path.join(DEMO, "jot.py"), *args], env=env, input=stdin, capture_output=True, text=True)
@@ -37,7 +41,12 @@ plugin = json.loads(read("plugins", "intent-check", ".claude-plugin", "plugin.js
 check("the marketplace lists the plugin by its name", [p["name"] for p in market["plugins"]] == [plugin["name"]])
 check("the marketplace points at the plugin's folder", all(os.path.isdir(os.path.join(ROOT, p["source"])) for p in market["plugins"]))
 check("the plugin has a version of three numbers", re.fullmatch(r"\d+\.\d+\.\d+", plugin.get("version", "")), plugin.get("version"))
-for name in sorted(os.listdir(SKILLS)):
+names = skills(SKILLS)
+with tempfile.TemporaryDirectory() as folder:
+    os.mkdir(os.path.join(folder, "a-skill"))
+    open(os.path.join(folder, ".DS_Store"), "w").close()
+    check("only folders count as skills, not a file that Finder leaves", names and skills(folder) == ["a-skill"], skills(folder))
+for name in names:
     text = read(SKILLS, name, "SKILL.md")
     head = re.match(r"---\n(.*?)\n---\n", text, re.S)
     fields = dict(line.split(": ", 1) for line in head.group(1).splitlines()) if head else {}
