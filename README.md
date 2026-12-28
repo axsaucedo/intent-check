@@ -13,32 +13,32 @@ It is two skills for coding agents. We made and tried them in Claude Code. They 
 
 ## Try it in two minutes
 
-You need [Claude Code](https://code.claude.com/docs), Python 3.9 or later and git. Nothing is installed:
+The demo is a notes program of 67 lines with faults in it. See them by hand first, without an agent. It needs only git and Python 3.9 or later:
 
 ```sh
 git clone https://github.com/axsaucedo/intent-check
 cd intent-check/demo
-claude --plugin-dir ../plugins/intent-check "/intent-check"
-```
-
-This starts an agent, which takes about a minute and counts against your plan. The demo is a notes program of 67 lines. Its four tests pass. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in about a minute the agent breaks the export in two ways. When a note is missing from the export, no test notices.
-
-You can see the faults by hand first, without an agent, in the same folder `intent-check/demo`. It needs only Python:
-
-```sh
 cat INTENT.md                       # the five promises
 python3 -m unittest                 # and all four tests pass
 python3 jot.py add buy milk
 python3 jot.py add call the bank
 python3 jot.py list --oldest        # promised: the oldest first. Nothing changes
 python3 jot.py delete 1             # promised: it asks first. It does not
-python3 jot.py export jot.json      # promised: a command that fails leaves the notes. It ends in an error, and jot.json, where the notes were, is empty
+python3 jot.py export jot.json      # promised: a failed command leaves the notes. It wipes them: jot.json is their file
 rm jot.json                         # so that the program starts afresh
 ```
 
 This film is drawn from their real output, by [`docs/film.py`](docs/film.py):
 
 ![In a terminal, the five promises of the notes program are shown and its four tests pass. Then list --oldest shows the newest note first, delete removes a note without asking, and an export onto the notes file leaves it with 0 bytes.](docs/demo.svg)
+
+Then let the skill find them. That needs [Claude Code](https://code.claude.com/docs). Nothing is installed:
+
+```sh
+claude --plugin-dir ../plugins/intent-check "/intent-check"
+```
+
+This starts an agent, which takes about a minute and counts against your plan. We planted three faults: `delete` never asks, `list --oldest` does nothing, and the test for `export` compares nothing. The agent finds these and two that we had not seen. One is that exporting to the notes file itself wipes all notes. It asks before it runs commands, unless you allow them, and it writes [a report like this one](docs/demo-report.md) to `INTENT-REPORT.md`. Then try `/intent-check break 4`: in about a minute the agent breaks the export in two ways. When a note is missing from the export, no test notices.
 
 ## Install
 
