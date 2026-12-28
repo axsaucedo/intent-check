@@ -185,7 +185,7 @@ flowchart TD
 - **The bench is small, and we made it ourselves.** Ten faults in one project, planted by the same hand that wrote the instructions. All good candidates found all ten, so the bench can say that something is broken and not that something got better.
 - **The demo is hardcoded in the same way.** It has three known faults, and we have seen eight runs find them. That shows that the thing works at all, and little more.
 - **One model from one company.** The agent that checks and the agent that builds have learned from the same texts, so they may be blind in the same place. Nobody has measured that.
-- **We do not know what it misses.** One run on a command-line tool overlooked a real fault, and we only know because another tool had found it.
+- **We do not know what it misses.** One run overlooked a real fault, and we only know because another tool had found it.
 
 **What a better way would be.** Take faults that really happened. Every project has commits that mend something. Go to the state before such a commit, let the check run, and see whether it finds what was mended later. Nobody has to invent a fault, the answer is known, and it can be repeated with every change of the instructions. That is not built.
 
@@ -194,10 +194,10 @@ flowchart TD
 - **It does not find everything.** The big things come up in every run that we compared, and the small ones in some. If you need more, run it twice; what only one run found is often still true. Never read an empty report as proof.
 - **It can call something a problem that you wanted.** You see this as "not decided", or as "wrong side: code" where you had changed your mind. It costs you a minute, and the remedy is a better sentence on the page.
 - **The page gets old.** Nothing reminds you when you change your mind and forget the page. You notice at the next check, when it calls the new behaviour wrong.
-- **It takes minutes, and it counts against your plan.** A project of 2,000 lines took 5 minutes, and one of 5,000 lines between 7 and 39. At list price a check cost $1.80 to $5.70. That is fine once a week or before a release, and too slow for each save of a file.
+- **It takes minutes, and it counts against your plan.** On two projects of a few thousand lines a check took 5 minutes, and between 7 and 39 where the program has to be built first. At list price a check cost $1.80 to $5.70. That is fine once a week or before a release, and too slow for each save of a file.
 - **The instruction is no fence.** The agent is told to work in a copy and to leave real accounts alone. In our trials it read a harmful test command and did not run it. But nothing would stop it by force. On code that you would not run yourself, do not use it.
-- **What needs a person is only read.** A screen that has to look right, a sound, a click in another program: the agent reads the code and says "read". On one of our test projects this was the whole full-screen part.
-- **Large projects are untried.** 5,000 lines is the largest so far. We expect that it gets shallow somewhere above that, since one agent reads everything. Until then, name a folder behind the command.
+- **What needs a person is only read.** A screen that has to look right, a sound, a click in another program: the agent reads the code and says "read".
+- **Large projects are untried.** A few thousand lines is the largest so far. We expect that it gets shallow somewhere above that, since one agent reads everything. Until then, name a folder behind the command.
 
 ## 7. Where to read more
 
