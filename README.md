@@ -32,7 +32,7 @@ python3 jot.py add buy milk
 python3 jot.py add call the bank
 python3 jot.py list --oldest        # promised: the oldest first. Nothing changes
 python3 jot.py delete 1             # promised: it asks first. It does not
-python3 jot.py export jot.json      # promised: a command that fails leaves the notes. It ends in an error, and jot.json is empty
+python3 jot.py export jot.json      # promised: a command that fails leaves the notes. It ends in an error, and jot.json, where the notes were, is empty
 rm jot.json                         # so that the program starts afresh
 ```
 
