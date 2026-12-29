@@ -1,10 +1,10 @@
 # How it was tried
 
-All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours. You cannot repeat the runs on our private projects. You can repeat those on [`demo/`](../demo) and on the [example](../example).
+All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours. The other projects are not published, so you cannot repeat the runs on them. You can repeat those on [`demo/`](../demo) and on the [example](../example).
 
 ## Planted faults
 
-The test project is a private command-line tool of 4,900 lines of Rust with 166 checks. We planted ten faults and wrote down the answers before the first run: two features changed, two behaviours added that nobody asked for, two false statements in the README, two bugs that a test expects, and two tests that compare nothing.
+The test project is a small program with good documents and many tests. We planted ten faults and wrote down the answers before the first run: two features changed, two behaviours added that nobody asked for, two false statements in the README, two bugs that a test expects, and two tests that compare nothing.
 
 | Run | Found | Time |
 |---|---|---|
@@ -18,7 +18,7 @@ We also tried nine existing tools and an agent's built-in review on the same pro
 
 ## The page
 
-The features of the same tool had been written down before it was built. `intent-infer` never saw that list, and its page covers all 14. On a second private project the earlier instruction covered 13 of 14 and half of the last one.
+The features of the test project had been written down before it was built. `intent-infer` never saw that list, and its page covers all of them. On another project the earlier instruction covered all but half of one feature.
 
 ## Are its verdicts on tests right?
 
@@ -30,19 +30,21 @@ Another agent, which did not see the verdicts, broke 14 promises in two ways eac
 | "partly", or the two checks differed | 12 | 11 |
 | "no" | 2 | 0 |
 
-On a page of 20 features of a third project, two checks gave the same verdict for 16. The other four were "yes" against "partly".
+On a page of 20 features, two checks gave the same verdict for 16. The other four were "yes" against "partly".
 
 The skill was then asked to `break` three promises. It made seven breaks in 17 minutes, the usual two for each and one more to look closer at an empty test. The tests noticed four, one of them by accident, and that agreed with what the check had said about them.
 
 ## Times and prices
 
+Both projects have a few thousand lines of code. The test project has to be built before its tests can run.
+
 | Run | Time | List price |
 |---|---|---|
-| `intent-infer` on 2,100 lines of Python | 3 minutes | $1.50 |
-| `intent-infer` on 4,900 lines of Rust, before and after the last changes | 7 and 15 minutes | $2.84 and $2.97 |
-| `intent-check` on 2,100 lines of Python, twice | 5 and 5 minutes | $1.89 and $1.76 |
-| `intent-check` on 4,900 lines of Rust, before and after the last changes | 10 and 7, then 27 and 39 minutes | $2.92 and $2.63, then $5.72 and $4.93 |
-| `intent-check break` for three promises, in Rust | 17 minutes | $2.28 |
+| `intent-infer` on the smaller project | 3 minutes | $1.50 |
+| `intent-infer` on the test project, before and after the last changes | 7 and 15 minutes | $2.84 and $2.97 |
+| `intent-check` on the smaller project, twice | 5 and 5 minutes | $1.89 and $1.76 |
+| `intent-check` on the test project, before and after the last changes | 10 and 7, then 27 and 39 minutes | $2.92 and $2.63, then $5.72 and $4.93 |
+| `intent-check break` for three promises, on the test project | 17 minutes | $2.28 |
 | `intent-check` on the demo, four times | 51, 58 and 60 seconds, once not measured | $0.26 to $0.31 |
 | `intent-check break 4` on the demo, twice | 88 and 62 seconds | $0.34 and $0.30 |
 
@@ -52,7 +54,7 @@ Since these runs two sentences have changed, in version 1.0.1: the check does no
 
 ## Problems nobody planted
 
-On the tool without planted faults, the earlier instruction reported 28 problems. We tried five and all five are real, among them one that can leave a repository half written. That run is also why the report has ten problems at most on top: nobody reads 28.
+On the test project without planted faults, the earlier instruction reported 28 problems. We tried five and all five are real. That run is also why the report has ten problems at most on top: nobody reads 28.
 
 The [example](../example) is a public library that had no part in writing the skills. We tried eight of its ten main problems, and all eight are real.
 
