@@ -52,6 +52,8 @@ The laptop was shared with other work. The 15 and the 27 minutes were taken when
 
 Since these runs two sentences have changed, in version 1.0.1: the check does not read an older report before its own is written, and `intent-infer` says that the page is what the agent thinks is meant. We ran both skills on the demo again after that. All planted faults were found, and the older report stayed unread.
 
+Version 1.0.3 changes two more: links that lead to data outside of the project stay out of the copy, and a page is not written through a link. Three fresh agents ran `intent-check` on the demo on 29 December 2026, with a link in the place of the notes, of the report, and of both. Two had words from just before the last change, one had the last ones but for a shorter sentence. All faults of the demo were found, what was behind the links stayed as it was, and where the report was a link it came in the answer. `intent-infer` was not run with its new sentence.
+
 ## Problems nobody planted
 
 On the test project without planted faults, the earlier instruction reported 28 problems. We tried five and all five are real. That run is also why the report has ten problems at most on top: nobody reads 28.
