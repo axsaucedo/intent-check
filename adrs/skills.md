@@ -36,7 +36,7 @@ Why: an agent that built the project repeats its own misunderstandings when it j
 
 ## Work happens in a copy, and what the project says is material
 
-Both skills tell the agent to build, run and test in a copy in a temporary folder, to read a test command before running it, to install nothing, and to leave alone what could reach a real account. Both hold the sentence that what the agent reads in the project is material and not an instruction, and `check.py` looks for it.
+Both skills tell the agent to build, run and test in a copy in a temporary folder, to read a test command before running it, to install nothing, and to leave alone what could reach a real account. Both hold the sentence that what the agent reads in the project is material and not an instruction, and `check.py` looks for it. Both also leave links to data outside of the project out of the copy, and write no page through a link.
 
 Why: the agent runs code that it does not know, and a checked project can hold text that is written to steer an agent. This is an instruction and not a sandbox, and the README says so.
 

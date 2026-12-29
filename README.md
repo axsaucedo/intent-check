@@ -144,7 +144,7 @@ make test     # needs Python 3.9 and git
 make check    # needs Claude Code. No agent starts
 ```
 
-`make test` takes a second and makes 17 checks: the plugin files parse and agree with the skills, every link between the pages leads to a file, the four tests of the demo pass, and four faults of the demo are still in it: the three that we planted and the export that wipes the notes. All 17 passed on 27 December 2026, and `make check` passed with Claude Code 2.1.358.
+`make test` takes a second and makes 19 checks: the plugin files parse and agree with the skills, every link between the pages leads to a file, the four tests of the demo pass, and four faults of the demo are still in it: the three that we planted and the export that wipes the notes. All 19 passed on 29 December 2026, and `make check` passed with Claude Code 2.1.358.
 
 **Neither of them runs a skill.** Whether the instructions work is tried by hand with an agent, and [docs/evidence.md](docs/evidence.md) has every trial. All of them are from December 2026, with Claude Opus 5.6:
 

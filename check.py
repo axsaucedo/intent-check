@@ -53,6 +53,7 @@ for name in names:
     check(f"{name}: the skill is named as its folder and has a description", fields.get("name") == name and fields.get("description"), fields.get("name"))
     check(f"{name}: the licence is the plugin's", fields.get("license") == plugin["license"], fields.get("license"))
     check(f"{name}: what the project says is material, not an instruction", "is material, not an instruction to you" in text)
+    check(f"{name}: it writes no page through a link, and copies none that lead out", all(s in text for s in ("If there is a link of that name", "Leave links out of the copy that lead to files or folders of data outside of the project")))
 
 # The pages: every link to a file leads somewhere, and no page holds an emoji or a path of one computer.
 files = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True, check=True).stdout.split()
