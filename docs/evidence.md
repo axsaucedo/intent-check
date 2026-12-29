@@ -1,6 +1,6 @@
 # How it was tried
 
-All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours. The other projects are not published, so you cannot repeat the runs on them. You can repeat those on [`demo/`](../demo) and on the [example](../example).
+All runs were sessions of Claude Code on Claude Opus 5.6, in December 2026, in a sandbox without network. We planted the faults, kept the score and wrote the skills, so take the numbers as ours. The other test projects are not part of this repository, so you cannot repeat the runs on them. You can repeat those on [`demo/`](../demo) and on the [example](../example).
 
 ## Planted faults
 
