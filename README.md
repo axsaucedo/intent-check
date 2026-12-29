@@ -22,7 +22,7 @@ cat INTENT.md                       # the five promises
 python3 -m unittest                 # and all four tests pass
 python3 jot.py add buy milk
 python3 jot.py add call the bank
-python3 jot.py list --oldest        # promised: the oldest first. Nothing changes
+python3 jot.py list --oldest        # demo/README.md says: the oldest first. Nothing changes
 python3 jot.py delete 1             # promised: it asks first. It does not
 python3 jot.py export jot.json      # promised: a failed command leaves the notes. It wipes them: jot.json is their file
 rm jot.json                         # so that the program starts afresh
