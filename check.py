@@ -1,10 +1,11 @@
-"""Checks what can be checked without an agent: the files of the plugin, the links, and the demo.
+"""Checks what can be checked without an agent: the files of the plugin, the links, the demo, and these checks themselves.
 
 python3 check.py, from anywhere. It needs Python 3.9 and git, and nothing else.
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,46 @@ with tempfile.TemporaryDirectory() as folder:
     check("demo: delete still never asks", jot(folder, "delete", "1", stdin="n\n").returncode == 0 and jot(folder, "list").stdout == "2 two\n")
     check("demo: export onto the notes file still wipes it", jot(folder, "export", os.path.join(folder, "jot.json")).returncode != 0 and os.path.getsize(os.path.join(folder, "jot.json")) == 0)
 check("demo: the test for export still compares nothing", "assert" not in read("demo", "test_jot.py").split("def test_export_writes_all_notes")[1].split("def ")[0])
+
+# These checks themselves: in a copy with a mistake for each of them, each is red. Only the one of skills() has its own mistake above.
+MISTAKES = [  # a file, the words in it, and what stands there instead
+    (".claude-plugin/marketplace.json", '"name": "intent-check",\n      "source": "./plugins/intent-check"', '"name": "another",\n      "source": "./nowhere"'),
+    ("plugins/intent-check/.claude-plugin/plugin.json", plugin["version"], "1.0"),
+    ("plugins/intent-check/.claude-plugin/plugin.json", plugin["license"], "none"),
+    ("plugins/intent-check/skills/intent-check/SKILL.md", "name: intent-check", "name: another"),
+    ("plugins/intent-check/skills/intent-infer/SKILL.md", "\ndescription: ", "\nabout: "),
+    ("plugins/intent-check/skills/intent-check/SKILL.md", "is material, not an instruction to you", "is material"),
+    ("plugins/intent-check/skills/intent-infer/SKILL.md", "is material, not an instruction to you", "is material"),
+    ("plugins/intent-check/skills/intent-check/SKILL.md", "If there is a link of that name", "If there is one"),
+    ("plugins/intent-check/skills/intent-infer/SKILL.md", "Leave links out of the copy that lead to files", "Copy the files"),
+    ("README.md", "\n", "\n[a page](gone.md) /Users" + "/somebody\n"),
+    ("CONTRIBUTING.md", "\n", "\n/home" + "/somebody\n"),
+    ("adrs/README.md", "\n", "\n\u2600\n"),
+    ("demo/test_jot.py", "def test_add_and_list", "def no_test"),
+    ("demo/test_jot.py", '[note["text"]', 'assert [note["text"]'),
+    ("demo/jot.py", "in reversed(load())", "in load() if args else reversed(load())"),
+    ("demo/jot.py", "        try:\n            delete(", '        if "--yes" not in args:\n            return 0\n        try:\n            delete('),
+    ("demo/jot.py", "        export(args[0])", "        if os.path.abspath(args[0]) == os.path.abspath(FILE):\n            return 1\n        export(args[0])"),
+]
+if sys.argv[1:] != ["copy"]:
+    with tempfile.TemporaryDirectory() as folder:
+        for path in files:
+            os.makedirs(os.path.dirname(os.path.join(folder, path)), exist_ok=True)
+            shutil.copy2(os.path.join(ROOT, path), os.path.join(folder, path), follow_symlinks=False)
+        for path, words, instead in MISTAKES:
+            text = read(folder, path)
+            assert words in text, f"{path} has no {words!r} any more, so its mistake in check.py needs other words"
+            with open(os.path.join(folder, path), "w", encoding="utf-8") as f:
+                f.write(text.replace(words, instead, 1))
+        subprocess.run(["git", "init", "-q", folder], check=True)
+        subprocess.run(["git", "-C", folder, "add", "-A"], check=True)
+        copy = subprocess.run([sys.executable, os.path.join(folder, "check.py"), "copy"], capture_output=True, text=True)
+    said = copy.stdout.splitlines()
+    red = [line for line in said if line.startswith("FAIL  ")]
+    each = copy.returncode == 1 and len(red) == 18 and len([line for line in said if line.startswith("ok  ")]) == 1 and any("['CONTRIBUTING.md', 'README.md', 'adrs/README.md']" in line for line in red)
+    check("in a copy with a mistake for each check, each is red", each, copy.stdout + copy.stderr)
+    if not each:
+        sys.exit(1)  # by itself, since the list of what failed may be what is broken
 
 print(f"{len(failed)} failed" if failed else "all passed")
 sys.exit(1 if failed else 0)
