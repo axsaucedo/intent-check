@@ -6,7 +6,7 @@ Whether a skill still works can only be seen by running an agent, which takes mi
 
 ## No automatic check runs an agent
 
-`make test` runs `check.py`, which needs Python and git and nothing else. `make check` asks Claude Code to validate the plugin and the marketplace file, which starts no agent. Only `make run` starts one, and its help line says so.
+`make test` runs `check.py`, which needs Python and git and nothing else. `make check` asks Claude Code to validate the plugin and the marketplace file, which starts no agent. `make test-all` runs both and counts them together, and `make lint` reads the Python with ruff. Only `make run` starts an agent, and its help line says so.
 
 Why: a check that costs is not run, and one that needs an account cannot run for everybody.
 
