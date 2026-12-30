@@ -114,12 +114,14 @@ if sys.argv[1:] != ["copy"]:
             with open(os.path.join(folder, path), "w", encoding="utf-8") as f:
                 f.write(text.replace(words, instead, 1))
         subprocess.run(["git", "init", "-q", folder], check=True)
-        subprocess.run(["git", "-C", folder, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", folder, "add", "-A", "-f"], check=True)
         copy = subprocess.run([sys.executable, os.path.join(folder, "check.py"), "copy"], capture_output=True, text=True)
     said = copy.stdout.splitlines()
     red = [line for line in said if line.startswith("FAIL  ")]
-    each = copy.returncode == 1 and len(red) == 18 and len([line for line in said if line.startswith("ok  ")]) == 1 and any("['CONTRIBUTING.md', 'README.md', 'adrs/README.md']" in line for line in red)
-    check("in a copy with a mistake for each check, each is red", each, copy.stdout + copy.stderr)
+    green = [line[2:].strip() for line in said if line.startswith("ok  ") and "only folders count as skills" not in line]
+    pages = any("['CONTRIBUTING.md', 'README.md', 'adrs/README.md']" in line for line in red)
+    each = copy.returncode == 1 and len(red) == 18 and not green and pages
+    check("in a copy with a mistake for each check, each is red", each, f"{len(red)} of 18 are red, still green: {green}, exit code {copy.returncode}, all 3 pages with a wrong sign named: {pages}. {copy.stderr}")
     if not each:
         sys.exit(1)  # by itself, since the list of what failed may be what is broken
 
