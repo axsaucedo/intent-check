@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 SKILLS = os.path.join(ROOT, "plugins", "intent-check", "skills")
 DEMO = os.path.join(ROOT, "demo")
 failed = []
+for name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[name]  # a git hook sets them, and then git would work in its repository and not in the copy below
 
 
 def check(what, ok, why=""):
